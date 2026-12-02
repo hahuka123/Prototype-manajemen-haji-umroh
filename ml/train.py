@@ -180,14 +180,30 @@ def train_model(
     # 3. Temporal Train-Test Split
     train_rows, test_rows = split_temporal_data(rows, test_ratio=test_ratio)
 
+    # ----- Safety checks -----
+    # 3a. Ensure training set is not empty
+    if not train_rows:
+        result["status"] = "NOT_READY"
+        result["error"] = "Training set kosong setelah split temporal (semua data masuk ke test set)."
+        return result
+
+    # 3b. Extract matrices
     X_train_raw, y_train = extract_matrix(train_rows)
     X_test_raw, y_test = extract_matrix(test_rows)
 
-    # Pastikan data train dan test memiliki kedua kelas jika memungkinkan
+    # 3c. Ensure training data contains both classes
     if len(set(y_train)) < 2:
         result["status"] = "NOT_READY"
-        result["error"] = "Data training hasil pembagian temporal hanya memuat 1 kelas. Dataset membutuhkan sampel terlambat yang lebih proporsional."
+        result["error"] = "Data training setelah split temporal hanya memuat satu kelas label."
         return result
+
+    # 3d. Warn if test set (when present) contains only one class – not fatal
+    if test_rows and len(set(y_test)) < 2:
+        result.setdefault("warnings", []).append(
+            "Data test setelah split temporal hanya memuat satu kelas label."
+        )
+
+    # ----- End safety checks -----
 
     # 4. Standardisasi Fitur
     scaler = StandardScaler()

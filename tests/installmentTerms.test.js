@@ -5,7 +5,8 @@ import {
   validatePaymentAgainstTerm,
   validateTermInput,
   mapInstallmentTerm,
-  getJakartaCurrentDateStr
+  getJakartaCurrentDateStr,
+  installmentService
 } from '../src/services/installmentService.js';
 
 describe('Model Data & Logika Termin Cicilan (Haji & Umrah)', () => {
@@ -137,6 +138,55 @@ describe('Model Data & Logika Termin Cicilan (Haji & Umrah)', () => {
 
       const resNeg = validatePaymentAgainstTerm({ term: mockTerm, paymentAmount: -500000 });
       assert.equal(resNeg.isValid, false);
+    });
+
+    it('2.5 Memperhitungkan pending_amount: sisa yang dapat diajukan dikurangi verifikasi tertunda', () => {
+      const termWithPending = {
+        ...mockTerm,
+        target_amount: 10000000,
+        verified_amount: 5000000,
+        pending_amount: 3000000 // Sisa kuota riil = 10jt - 5jt - 3jt = 2jt
+      };
+
+      // Bayar pas 2jt: valid
+      const validRes = validatePaymentAgainstTerm({ term: termWithPending, paymentAmount: 2000000 });
+      assert.equal(validRes.isValid, true);
+
+      // Bayar 2.5jt: ditolak karena melebihi kuota tersedia (2jt)
+      const overRes = validatePaymentAgainstTerm({ term: termWithPending, paymentAmount: 2500000 });
+      assert.equal(overRes.isValid, false);
+      assert.match(overRes.error, /melebihi sisa kewajiban termin/i);
+    });
+
+    it('2.6 Sisa kuota habis karena pending + verified mencapai target: pembayaran baru ditolak', () => {
+      const fullPendingTerm = {
+        ...mockTerm,
+        target_amount: 10000000,
+        verified_amount: 6000000,
+        pending_amount: 4000000 // 6jt + 4jt = 10jt -> sisa kuota = 0
+      };
+
+      const res = validatePaymentAgainstTerm({ term: fullPendingTerm, paymentAmount: 500000 });
+      assert.equal(res.isValid, false);
+      assert.match(res.error, /melebihi sisa kewajiban termin/i);
+    });
+
+    it('2.7 Export installmentService.validatePaymentAgainstTerm dapat dipanggil langsung dari object service', () => {
+      assert.equal(typeof installmentService.validatePaymentAgainstTerm, 'function');
+      const res = installmentService.validatePaymentAgainstTerm({
+        term: mockTerm,
+        paymentAmount: 5000000
+      });
+      assert.equal(res.isValid, true);
+    });
+
+    it('2.8 Pembayaran tanpa termin (bayar penuh / cicilan tanpa termin) lolos validasi jika nominal > 0', () => {
+      const resFull = installmentService.validatePaymentAgainstTerm({
+        term: null,
+        paymentAmount: 35000000
+      });
+      assert.equal(resFull.isValid, true);
+      assert.equal(resFull.error, null);
     });
   });
 

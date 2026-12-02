@@ -1,6 +1,58 @@
 import { supabase } from './supabase.js';
 import { documentService } from './documentService.js';
 
+// Helper sanitasi allowlist untuk pembaruan profil mandiri jamaah
+export function sanitizeProfilePayload(input = {}) {
+  const profileData = {};
+  const jamaahData = {};
+
+  // 1. Nama lengkap -> profiles.full_name
+  const fullName = (input.nama_lengkap ?? input.full_name ?? '').trim();
+  if (fullName) {
+    profileData.full_name = fullName;
+  }
+
+  // 2. Nomor telepon -> profiles.phone & jamaah.phone
+  const phone = (input.no_telepon ?? input.phone ?? '').trim();
+  if (phone) {
+    profileData.phone = phone;
+    jamaahData.phone = phone;
+  }
+
+  // 3. Alamat domisili -> jamaah.address
+  if (input.alamat !== undefined || input.address !== undefined) {
+    jamaahData.address = (input.alamat ?? input.address ?? '').trim();
+  }
+
+  // 4. Nomor paspor -> jamaah.passport_number (opsional / nullable)
+  if (input.nomor_paspor !== undefined || input.passport_number !== undefined) {
+    const pass = (input.nomor_paspor ?? input.passport_number ?? '').trim();
+    jamaahData.passport_number = pass || null;
+  }
+
+  // 5. Jenis kelamin -> jamaah.gender
+  const gender = input.jenis_kelamin ?? input.gender;
+  if (gender && (gender === 'Laki-laki' || gender === 'Perempuan')) {
+    jamaahData.gender = gender;
+  }
+
+  // 6. Tanggal lahir -> jamaah.birth_date
+  const birthDate = (input.tanggal_lahir ?? input.birth_date ?? '').trim();
+  if (birthDate) {
+    jamaahData.birth_date = birthDate;
+  }
+
+  // STRICT BLOCKLIST / SENSITIVE FIELDS:
+  // Pastikan field-field berikut TIDAK PERNAH masuk ke data pembaruan
+  const sensitiveKeys = ['role', 'status', 'package_id', 'paket_id', 'profile_id', 'id', 'nik'];
+  for (const key of sensitiveKeys) {
+    delete profileData[key];
+    delete jamaahData[key];
+  }
+
+  return { profileData, jamaahData };
+}
+
 export function mapJamaah(j, docs = null) {
   if (!j) return null;
   
@@ -344,6 +396,149 @@ export const jamaahService = {
     return data;
   },
 
+  // Update data profil mandiri milik jamaah yang sedang login (RLS-safe, allowlist ketat)
+  updateMyProfile: async (payload) => {
+    if (!payload || typeof payload !== 'object') {
+      throw new Error('Data pembaharuan profil tidak valid.');
+    }
+
+    // 1. Validasi input wajib & format data
+    const fullName = (payload.nama_lengkap ?? payload.full_name ?? '').trim();
+    if (!fullName) {
+      throw new Error('Nama lengkap wajib diisi.');
+    }
+    if (fullName.length < 2) {
+      throw new Error('Nama lengkap minimal 2 karakter.');
+    }
+
+    const phoneRaw = (payload.no_telepon ?? payload.phone ?? '').trim();
+    if (!phoneRaw) {
+      throw new Error('Nomor telepon / WhatsApp wajib diisi.');
+    }
+    const cleanPhone = phoneRaw.replace(/[\s-]/g, '');
+    if (!/^[0-9+]{9,16}$/.test(cleanPhone)) {
+      throw new Error('Format nomor telepon tidak valid. Masukkan 9 hingga 16 digit angka.');
+    }
+
+    const birthDate = (payload.tanggal_lahir ?? payload.birth_date ?? '').trim();
+    if (birthDate) {
+      const bDate = new Date(birthDate);
+      if (isNaN(bDate.getTime())) {
+        throw new Error('Format tanggal lahir tidak valid.');
+      }
+      if (bDate > new Date()) {
+        throw new Error('Tanggal lahir tidak boleh di masa depan.');
+      }
+    }
+
+    const gender = payload.jenis_kelamin ?? payload.gender;
+    if (gender && gender !== 'Laki-laki' && gender !== 'Perempuan') {
+      throw new Error('Jenis kelamin harus dipilih antara "Laki-laki" atau "Perempuan".');
+    }
+
+    // 2. Identifikasi pengguna dari sesi Supabase yang aktif
+    let authUid = null;
+    try {
+      const { data: { user }, error: authErr } = await supabase.auth.getUser();
+      if (!authErr && user?.id) {
+        authUid = user.id;
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    // Dukungan mode demo jika aktif
+    const isDemoAccount = (payload.profile_id && typeof payload.profile_id === 'string' && payload.profile_id.startsWith('demo-')) ||
+                          (authUid && typeof authUid === 'string' && authUid.startsWith('demo-'));
+
+    if (!authUid && isDemoAccount) {
+      authUid = payload.profile_id;
+    }
+
+    if (!authUid) {
+      throw new Error('Sesi autentikasi tidak ditemukan atau telah berakhir. Silakan login kembali.');
+    }
+
+    // 3. Sanitasi dengan allowlist ketat
+    const { profileData, jamaahData } = sanitizeProfilePayload(payload);
+
+    if (isDemoAccount) {
+      // Mock update untuk mode demo
+      if (profileData.full_name) {
+        DEMO_JAMAAH.nama_lengkap = profileData.full_name;
+        DEMO_JAMAAH.full_name = profileData.full_name;
+      }
+      if (profileData.phone) {
+        DEMO_JAMAAH.no_telepon = profileData.phone;
+        DEMO_JAMAAH.phone = profileData.phone;
+      }
+      if (jamaahData.address !== undefined) {
+        DEMO_JAMAAH.alamat = jamaahData.address;
+        DEMO_JAMAAH.address = jamaahData.address;
+      }
+      if (jamaahData.passport_number !== undefined) {
+        DEMO_JAMAAH.nomor_paspor = jamaahData.passport_number;
+        DEMO_JAMAAH.passport_number = jamaahData.passport_number;
+      }
+      if (jamaahData.gender) {
+        DEMO_JAMAAH.jenis_kelamin = jamaahData.gender;
+        DEMO_JAMAAH.gender = jamaahData.gender;
+      }
+      if (jamaahData.birth_date) {
+        DEMO_JAMAAH.tanggal_lahir = jamaahData.birth_date;
+        DEMO_JAMAAH.birth_date = jamaahData.birth_date;
+      }
+      return { success: true, message: 'Profil berhasil diperbarui (Mode Demo).' };
+    }
+
+    // 4. Cari baris jamaah yang mengikat pada profile_id = authUid
+    const { data: existingJamaah, error: findErr } = await supabase
+      .from('jamaah')
+      .select('id, profile_id')
+      .eq('profile_id', authUid)
+      .maybeSingle();
+
+    if (findErr) {
+      throw new Error(`Gagal memverifikasi data jamaah: ${findErr.message}`);
+    }
+    if (!existingJamaah?.id) {
+      throw new Error('Data jamaah belum terdaftar di sistem.');
+    }
+
+    // 5. Langkah 1: Update tabel public.profiles (full_name, phone)
+    const { error: profileErr } = await supabase
+      .from('profiles')
+      .update(profileData)
+      .eq('id', authUid);
+
+    if (profileErr) {
+      throw new Error(`Gagal memperbarui profil pengguna: ${profileErr.message}`);
+    }
+
+    // 6. Langkah 2: Update tabel public.jamaah (phone, address, passport_number, gender, birth_date)
+    const { data: updatedJamaah, error: jamaahErr } = await supabase
+      .from('jamaah')
+      .update(jamaahData)
+      .eq('id', existingJamaah.id)
+      .eq('profile_id', authUid)
+      .select()
+      .single();
+
+    if (jamaahErr) {
+      // Penanganan kegagalan parsial jika profiles berhasil tetapi jamaah gagal
+      console.error('[jamaahService] Kegagalan parsial update profil jamaah:', jamaahErr.message);
+      throw new Error(
+        `Peringatan: Nama profil akun berhasil disimpan, namun data administratif jamaah gagal diperbarui: ${jamaahErr.message}`
+      );
+    }
+
+    return {
+      success: true,
+      data: updatedJamaah,
+      message: 'Profil data jamaah berhasil diperbarui.'
+    };
+  },
+
   // Hapus data jamaah
   deleteJamaah: async (id) => {
     const { error } = await supabase
@@ -406,17 +601,37 @@ export const jamaahService = {
           .maybeSingle();
 
         if (!pkgErr && pkg && pkg.quota) {
-          let countQuery = supabase
-            .from('jamaah')
-            .select('id', { count: 'exact', head: true })
-            .eq('package_id', pkgId);
+          let count = 0;
+          let countObtained = false;
 
-          if (payload.profile_id) {
-            countQuery = countQuery.neq('profile_id', payload.profile_id);
+          try {
+            const { data: rpcCount, error: rpcErr } = await supabase
+              .rpc('get_package_registered_count', { target_package_id: pkgId });
+            if (!rpcErr && typeof rpcCount === 'number') {
+              count = rpcCount;
+              countObtained = true;
+            }
+          } catch (rErr) {
+            // fallback jika RPC belum tersedia
           }
 
-          const { count, error: countErr } = await countQuery;
-          if (!countErr && typeof count === 'number' && count >= pkg.quota) {
+          if (!countObtained) {
+            let countQuery = supabase
+              .from('jamaah')
+              .select('id', { count: 'exact', head: true })
+              .eq('package_id', pkgId);
+
+            if (payload.profile_id) {
+              countQuery = countQuery.neq('profile_id', payload.profile_id);
+            }
+
+            const { count: queryCount, error: countErr } = await countQuery;
+            if (!countErr && typeof queryCount === 'number') {
+              count = queryCount;
+            }
+          }
+
+          if (count >= pkg.quota) {
             throw new Error(`Pendaftaran tidak dapat dilanjutkan: Kuota untuk paket "${pkg.name}" sudah penuh (${count}/${pkg.quota} jamaah terisi). Silakan pilih paket perjalanan lain.`);
           }
         }

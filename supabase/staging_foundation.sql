@@ -443,6 +443,56 @@ CREATE POLICY "Jamaah dapat melihat data jamaahnya sendiri"
 ON public.jamaah FOR SELECT
 USING (profile_id = auth.uid());
 
+DROP POLICY IF EXISTS "Jamaah dapat mendaftarkan data jamaah sendiri" ON public.jamaah;
+CREATE POLICY "Jamaah dapat mendaftarkan data jamaah sendiri"
+ON public.jamaah FOR INSERT
+TO authenticated
+WITH CHECK (
+    profile_id = auth.uid()
+    AND (status IS NULL OR status = 'Pendaftaran')
+);
+
+DROP POLICY IF EXISTS "Jamaah dapat memperbarui data jamaah sendiri" ON public.jamaah;
+CREATE POLICY "Jamaah dapat memperbarui data jamaah sendiri"
+ON public.jamaah FOR UPDATE
+TO authenticated
+USING (profile_id = auth.uid())
+WITH CHECK (profile_id = auth.uid());
+
+-- Trigger Proteksi Status Administrasi & Relasi Akun Jamaah
+CREATE OR REPLACE FUNCTION public.protect_jamaah_status_update()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    -- Validasi 1: Mencegah non-admin mengubah status administrasi jamaah
+    IF NEW.status IS DISTINCT FROM OLD.status THEN
+        IF NOT public.is_admin() THEN
+            RAISE EXCEPTION 'Akses ditolak: Hanya administrator yang berhak memperbarui status administrasi jamaah.';
+        END IF;
+    END IF;
+
+    -- Validasi 2: Mencegah non-admin mengubah relasi akun (profile_id)
+    IF NEW.profile_id IS DISTINCT FROM OLD.profile_id THEN
+        IF NOT public.is_admin() THEN
+            RAISE EXCEPTION 'Akses ditolak: Relasi profil akun jamaah tidak dapat dipindahtangankan.';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.protect_jamaah_status_update() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS trg_protect_jamaah_status_update ON public.jamaah;
+CREATE TRIGGER trg_protect_jamaah_status_update
+    BEFORE UPDATE ON public.jamaah
+    FOR EACH ROW
+    EXECUTE FUNCTION public.protect_jamaah_status_update();
+
 -- 8.5 DOCUMENTS POLICIES
 DROP POLICY IF EXISTS "Admin dapat mengelola seluruh berkas dokumen" ON public.documents;
 CREATE POLICY "Admin dapat mengelola seluruh berkas dokumen"

@@ -65,6 +65,21 @@ def main():
         f for f in required_files if not os.path.exists(os.path.join(args.input_dir, f))
     ]
 
+    # -------- CSV Freshness Check (24 jam) --------
+    freshness_warnings = []
+    for f_name in required_files:
+        f_path = os.path.join(args.input_dir, f_name)
+        if os.path.exists(f_path):
+            try:
+                mod_time = os.path.getmtime(f_path)
+                age_seconds = (date.today() - date.fromtimestamp(mod_time)).total_seconds()
+                if age_seconds > 24 * 3600:
+                    freshness_warnings.append(f_path)
+            except Exception:
+                # If we cannot read modification time, ignore – not critical
+                pass
+    # ------------------------------------------------
+
     if missing:
         print("Pemberitahuan: File ekspor CSV berikut belum ditemukan di input directory:")
         for m in missing:
@@ -78,6 +93,12 @@ def main():
         print(f"2. Simpan file-file tersebut ke folder: {os.path.abspath(args.input_dir)}")
         print("3. Jalankan kembali skrip ini: python ml/run_pipeline.py")
         sys.exit(0)
+
+    if freshness_warnings:
+        print("[PERINGATAN] Beberapa file CSV lebih lama dari 24 jam. Ini mungkin menunjukkan bahwa data tidak terbaru dari Supabase Staging.")
+        for w in freshness_warnings:
+            print(f"  - {w}")
+        print("Silakan verifikasi bahwa Anda menggunakan export terbaru sebelum melanjutkan pipeline.")
 
     # Jalankan pipeline
     try:

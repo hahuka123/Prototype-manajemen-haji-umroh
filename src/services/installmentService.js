@@ -89,6 +89,7 @@ export function validateTermInput(payload) {
 /**
  * Validasi nominal pembayaran yang diajukan terhadap sisa kewajiban termin.
  * Mencegah over-alokasi pada layer aplikasi sebelum proses submit.
+ * Memperhitungkan baik pembayaran terverifikasi maupun pembayaran yang sedang pending.
  */
 export function validatePaymentAgainstTerm({ term, paymentAmount }) {
   const amount = Number(paymentAmount);
@@ -106,7 +107,19 @@ export function validatePaymentAgainstTerm({ term, paymentAmount }) {
     };
   }
 
-  const remaining = Number(term.remaining_amount ?? (term.target_amount - (term.verified_amount || 0)));
+  const target = Number(term.target_amount ?? term.amount ?? term.nominal_target ?? 0);
+  const verified = Number(term.verified_amount ?? term.terbayar_sah ?? 0);
+  const pending = Number(term.pending_amount ?? term.menunggu_verifikasi ?? 0);
+
+  let remaining;
+  if (target > 0) {
+    remaining = Math.max(0, target - (verified + pending));
+  } else if (term.remaining_amount !== undefined && term.remaining_amount !== null) {
+    remaining = Math.max(0, Number(term.remaining_amount) - pending);
+  } else {
+    remaining = 0;
+  }
+
   if (amount > remaining) {
     return {
       isValid: false,
@@ -220,6 +233,11 @@ export const DEMO_INSTALLMENT_TERMS = [
 ];
 
 export const installmentService = {
+  validatePaymentAgainstTerm,
+  calculateTermStatus,
+  validateTermInput,
+  mapInstallmentTerm,
+
   /**
    * Mengambil daftar seluruh termin cicilan milik seorang jamaah.
    */
