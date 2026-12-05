@@ -136,6 +136,11 @@ function formatPackage(p, extraStats = {}) {
 
   return {
     id: p.id,
+    travel_id: p.travel_id || null,
+    travel_name: p.travel_name || null,
+    travel_slug: p.travel_slug || null,
+    travel_logo_path: p.travel_logo_path || null,
+    is_published: Boolean(p.is_published),
     name: p.name,
     nama: p.name,
     type: p.type,
@@ -162,13 +167,130 @@ function formatPackage(p, extraStats = {}) {
   };
 }
 
+/**
+ * Mengambil travel_id milik pengguna Travel yang sedang terautentikasi.
+ * Tidak menerima travel_id dari input pengguna demi isolasi tenant.
+ */
+async function resolveCurrentTravelId() {
+  const { data: { user }, error: authErr } = await supabase.auth.getUser();
+  if (authErr || !user) {
+    throw new Error('Sesi pengguna tidak valid. Silakan login kembali.');
+  }
+
+  const { data: travel, error: travelErr } = await supabase
+    .from('travels')
+    .select('id')
+    .eq('owner_profile_id', user.id)
+    .maybeSingle();
+
+  if (travelErr) {
+    throw new Error(`Gagal memeriksa profil Travel: ${travelErr.message}`);
+  }
+  if (!travel?.id) {
+    throw new Error('Profil Travel belum terdaftar. Lengkapi profil Travel terlebih dahulu sebelum membuat paket.');
+  }
+  return travel.id;
+}
+
+/**
+ * Menyaring payload update paket agar travel_id tidak pernah dapat diubah oleh client.
+ */
+export function sanitizePackageUpdatePayload(payload = {}) {
+  const updateData = {};
+  if (payload.name !== undefined || payload.nama !== undefined) {
+    updateData.name = (payload.name ?? payload.nama ?? '').trim();
+  }
+  if (payload.type !== undefined || payload.tipe !== undefined) {
+    updateData.type = payload.type ?? payload.tipe;
+  }
+  if (payload.price !== undefined || payload.harga !== undefined) {
+    updateData.price = Number(payload.price ?? payload.harga ?? 0);
+  }
+  if (payload.departure_date !== undefined || payload.tanggal_keberangkatan !== undefined) {
+    updateData.departure_date = payload.departure_date ?? payload.tanggal_keberangkatan;
+  }
+  if (payload.return_date !== undefined || payload.tanggal_kepulangan !== undefined) {
+    updateData.return_date = payload.return_date ?? payload.tanggal_kepulangan;
+  }
+  if (payload.duration !== undefined || payload.durasi_hari !== undefined) {
+    updateData.duration = Number(payload.duration ?? payload.durasi_hari ?? 1);
+  }
+  if (payload.quota !== undefined || payload.kuota !== undefined) {
+    const rawQuota = payload.quota ?? payload.kuota;
+    const quotaNum = Number(rawQuota);
+    if (rawQuota === '' || isNaN(quotaNum) || !Number.isInteger(quotaNum) || quotaNum < 1) {
+      throw new Error('Kuota jamaah harus berupa bilangan bulat positif minimal 1.');
+    }
+    updateData.quota = quotaNum;
+  }
+  if (payload.description !== undefined || payload.deskripsi !== undefined) {
+    const desc = payload.description ?? payload.deskripsi;
+    updateData.description = desc ? String(desc).trim() : null;
+  }
+  if (payload.is_published !== undefined) {
+    updateData.is_published = Boolean(payload.is_published);
+  }
+
+  // Strictly strip immutable ownership/system fields
+  delete updateData.travel_id;
+  delete updateData.id;
+  delete updateData.created_at;
+
+  return updateData;
+}
+
 export const packageService = {
-  async getAll() {
+  // Katalog publik (aman untuk anon & authenticated via RPC SAFAR tanpa PII)
+  async getPublicTravels() {
+    const { data, error } = await supabase.rpc('get_public_travels');
+    if (error) throw error;
+    return data || [];
+  },
+
+  async getPublicPackages() {
+    const { data, error } = await supabase.rpc('get_public_packages');
+    if (error) throw error;
+    return (data || []).map(p => formatPackage(p, { terisi: Number(p.registered_count || 0) }));
+  },
+
+  async getPublicPackageSchedules(packageId) {
+    if (!packageId) return [];
+    const { data, error } = await supabase.rpc('get_public_package_schedules', {
+      target_package_id: packageId
+    });
+    if (error) throw error;
+    return data || [];
+  },
+
+  async getPublicRegisteredCounts() {
+    const { data, error } = await supabase.rpc('get_public_packages_registered_counts');
+    if (error) throw error;
+    const map = {};
+    (data || []).forEach(row => {
+      if (row.package_id) map[row.package_id] = Number(row.registered_count || 0);
+    });
+    return map;
+  },
+
+  async getAll(options = {}) {
+    if (options?.requireTravelId && !options?.travelId) {
+      return [];
+    }
+    if (options?.travelId === 'demo-travel-1') {
+      return [formatPackage(DEMO_PACKAGE, { terisi: 15 })];
+    }
+
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('packages')
         .select('*')
         .order('departure_date', { ascending: true });
+
+      if (options?.travelId) {
+        query = query.eq('travel_id', options.travelId);
+      }
+
+      const { data, error } = await query;
         
       if (error) {
         console.error('[packageService] Error getAll:', error.message);
@@ -222,8 +344,8 @@ export const packageService = {
     }
   },
 
-  async getPackages() {
-    return this.getAll();
+  async getPackages(options = {}) {
+    return this.getAll(options);
   },
 
   async getById(id) {
@@ -285,7 +407,11 @@ export const packageService = {
       throw new Error('Kuota jamaah wajib diisi dengan bilangan bulat positif minimal 1.');
     }
 
+    // Ambil travel_id dari Travel yang sedang login (abaikan payload.travel_id dari client)
+    const travelId = await resolveCurrentTravelId();
+
     const insertData = {
+      travel_id: travelId,
       name: (payload.name ?? payload.nama ?? '').trim(),
       type: payload.type ?? payload.tipe ?? 'Umrah Reguler',
       price: Number(payload.price ?? payload.harga ?? 0),
@@ -293,7 +419,8 @@ export const packageService = {
       return_date: payload.return_date ?? payload.tanggal_kepulangan,
       duration: Number(payload.duration ?? payload.durasi_hari ?? 1),
       quota: quotaNum,
-      description: (payload.description ?? payload.deskripsi ?? '').trim() || null
+      description: (payload.description ?? payload.deskripsi ?? '').trim() || null,
+      is_published: Boolean(payload.is_published ?? false)
     };
 
     const { data, error } = await supabase
@@ -313,37 +440,7 @@ export const packageService = {
   },
 
   async update(id, payload) {
-    const updateData = {};
-    if (payload.name !== undefined || payload.nama !== undefined) {
-      updateData.name = (payload.name ?? payload.nama ?? '').trim();
-    }
-    if (payload.type !== undefined || payload.tipe !== undefined) {
-      updateData.type = payload.type ?? payload.tipe;
-    }
-    if (payload.price !== undefined || payload.harga !== undefined) {
-      updateData.price = Number(payload.price ?? payload.harga ?? 0);
-    }
-    if (payload.departure_date !== undefined || payload.tanggal_keberangkatan !== undefined) {
-      updateData.departure_date = payload.departure_date ?? payload.tanggal_keberangkatan;
-    }
-    if (payload.return_date !== undefined || payload.tanggal_kepulangan !== undefined) {
-      updateData.return_date = payload.return_date ?? payload.tanggal_kepulangan;
-    }
-    if (payload.duration !== undefined || payload.durasi_hari !== undefined) {
-      updateData.duration = Number(payload.duration ?? payload.durasi_hari ?? 1);
-    }
-    if (payload.quota !== undefined || payload.kuota !== undefined) {
-      const rawQuota = payload.quota ?? payload.kuota;
-      const quotaNum = Number(rawQuota);
-      if (rawQuota === '' || isNaN(quotaNum) || !Number.isInteger(quotaNum) || quotaNum < 1) {
-        throw new Error('Kuota jamaah harus berupa bilangan bulat positif minimal 1.');
-      }
-      updateData.quota = quotaNum;
-    }
-    if (payload.description !== undefined || payload.deskripsi !== undefined) {
-      const desc = payload.description ?? payload.deskripsi;
-      updateData.description = desc ? String(desc).trim() : null;
-    }
+    const updateData = sanitizePackageUpdatePayload(payload);
 
     const { data, error } = await supabase
       .from('packages')

@@ -1,5 +1,5 @@
-import { supabase } from './supabase';
-import { notificationService } from './notificationService';
+import { supabase } from './supabase.js';
+import { notificationService } from './notificationService.js';
 
 const DEMO_SCHEDULES = [
   {
@@ -91,18 +91,36 @@ function sanitizeTime(timeStr) {
   return '08:00:00';
 }
 
+export function filterSchedulesByPackageIds(schedules = [], allowedPackageIds = []) {
+  const allowed = new Set(allowedPackageIds || []);
+  return (schedules || []).filter(s => allowed.has(s.package_id || s.paket_id));
+}
+
 export const scheduleService = {
-  async getSchedules() {
-    return this.getAll();
+  async getSchedules(options = {}) {
+    return this.getAll(options);
   },
   
-  async getAll() {
+  async getAll(options = {}) {
+    if (options?.requireTravelId && !options?.travelId) {
+      return [];
+    }
+    if (options?.travelId === 'demo-travel-1') {
+      return DEMO_SCHEDULES.map(formatSchedule);
+    }
+
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('schedules')
-        .select('*, packages(name)')
+        .select(options?.travelId ? '*, packages!inner(name, travel_id)' : '*, packages(name)')
         .order('date', { ascending: true })
         .order('time', { ascending: true });
+
+      if (options?.travelId) {
+        query = query.eq('packages.travel_id', options.travelId);
+      }
+
+      const { data, error } = await query;
         
       if (error) {
         console.error('[scheduleService] Error getAll:', error.message);

@@ -43,7 +43,8 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   }
 
   // 3. Jika pengguna terotentikasi tetapi tidak memiliki profil di tabel profiles atau role tidak dikenal
-  if (!role || (role !== 'admin' && role !== 'jamaah')) {
+  const validRoles = ['platform_admin', 'travel', 'jamaah'];
+  if (!role || !validRoles.includes(role)) {
     return (
       <div style={{
         display: 'flex',
@@ -68,7 +69,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
             Akses Ditolak: Profil Belum Terhubung
           </h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '20px', lineHeight: 1.5 }}>
-            {profileError || 'Akun Anda berhasil terautentikasi, namun belum memiliki profil dengan role resmi (Admin/Jamaah) di tabel profiles database.'}
+            {profileError || 'Akun Anda berhasil terautentikasi, namun belum memiliki profil dengan role resmi SAFAR (Platform Admin / Travel / Jamaah) di tabel profiles database.'}
           </p>
 
           <div style={{
@@ -110,10 +111,12 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     );
   }
 
-  // 4. Jika role tidak sesuai hak akses rute (misal: Jamaah membuka /admin atau sebaliknya)
+  // 4. Jika role tidak sesuai hak akses rute (misal: Jamaah membuka /travel atau /platform)
   if (allowedRoles && !allowedRoles.includes(role)) {
-    if (role === 'admin') {
-      return <Navigate to="/admin/dashboard" replace />;
+    if (role === 'platform_admin') {
+      return <Navigate to="/platform/dashboard" replace />;
+    } else if (role === 'travel') {
+      return <Navigate to="/travel/dashboard" replace />;
     } else if (role === 'jamaah') {
       return <Navigate to="/jamaah/dashboard" replace />;
     } else {

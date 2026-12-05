@@ -372,24 +372,9 @@ export const notificationService = {
       broadcastNotificationUpdate();
     }
 
-    // 2. Jika di lingkungan Supabase live, coba panggil RPC broadcast jika tersedia
-    try {
-      const { error: rpcError } = await supabase.rpc('notify_admins', {
-        p_type: type,
-        p_title: title,
-        p_message: message,
-        p_jamaah_id: jamaahId,
-        p_related_payment_id: relatedPaymentId,
-        p_dedup_prefix: 'admin_call'
-      });
-
-      if (rpcError) {
-        // Non-blocking: database trigger trg_handle_payment_notification / trg_handle_document_notification
-        // otomatis bertindak sebagai garda utama di Supabase
-      }
-    } catch (e) {
-      // Non-blocking
-    }
+    // 2. Di lingkungan Supabase live SAFAR, notifikasi admin/travel ditangani otomatis
+    //    oleh trigger DB (trg_handle_payment_notification & trg_handle_document_notification),
+    //    sehingga RPC lama notify_admins tidak lagi dipanggil dari client.
 
     return true;
   },
@@ -572,12 +557,39 @@ export const notificationService = {
  * - NULL auth role dengan session postgres: diizinkan
  * - konteks tidak valid / role NULL dari API: ditolak
  */
-export function verifyNotifyAdminsAuthorizationContext({ role, isAdmin = false, sessionUser = 'authenticator' }) {
+export function resolveNotificationTargetRoute(item, role) {
+  if (!item) return null;
+  if (role === 'platform_admin') {
+    return '/platform/dashboard';
+  }
+  if (role === 'travel') {
+    if (item.type === 'admin_new_payment' || item.type === 'payment_submitted') {
+      return '/travel/pembayaran/verifikasi';
+    }
+    if (item.type === 'admin_new_document' || item.type === 'document_submitted') {
+      return '/travel/dokumen';
+    }
+    return '/travel/dashboard';
+  }
+  if (role === 'jamaah') {
+    if (item.type?.startsWith('payment') || item.type?.startsWith('due') || item.type === 'overdue') {
+      return '/jamaah/pembayaran';
+    }
+    if (item.type?.startsWith('document')) {
+      return '/jamaah/dokumen';
+    }
+    return '/jamaah/dashboard';
+  }
+  return null;
+}
+
+export function verifyNotifyAdminsAuthorizationContext({ role, isAdmin = false, userRole = null, sessionUser = 'authenticator' }) {
+  const isAuthorizedRole = isAdmin || userRole === 'travel' || userRole === 'platform_admin';
   if (role === 'anon') {
     throw new Error('Akses ditolak: Pemanggil anonim tidak diizinkan.');
   }
   if (role === 'authenticated') {
-    if (!isAdmin) {
+    if (!isAuthorizedRole) {
       throw new Error('Akses ditolak: Hanya administrator yang berhak mengirim notifikasi admin.');
     }
     return true;
@@ -591,22 +603,13 @@ export function verifyNotifyAdminsAuthorizationContext({ role, isAdmin = false, 
   throw new Error('Akses ditolak: Konteks otorisasi tidak valid atau tidak memiliki izin.');
 }
 
-/**
- * Memvalidasi konteks otorisasi pemanggil process_installment_reminders
- * (Simulasi aturan keamanan berlapis SQL untuk pengujian unit):
- * - anon: ditolak
- * - authenticated non-admin: ditolak
- * - authenticated admin: diizinkan
- * - service_role: diizinkan
- * - NULL auth role dengan session postgres: diizinkan (internal pg_cron / superuser)
- * - kondisi tak terdefinisi / role NULL dari API: ditolak
- */
-export function verifyReminderAuthorizationContext({ role, isAdmin = false, sessionUser = 'authenticator' }) {
+export function verifyReminderAuthorizationContext({ role, isAdmin = false, userRole = null, sessionUser = 'authenticator' }) {
+  const isAuthorizedRole = isAdmin || userRole === 'travel' || userRole === 'platform_admin';
   if (role === 'anon') {
     throw new Error('Akses ditolak: Pemanggil anonim tidak diizinkan menjalankan fungsi pengingat.');
   }
   if (role === 'authenticated') {
-    if (!isAdmin) {
+    if (!isAuthorizedRole) {
       throw new Error('Akses ditolak: Hanya administrator yang dapat memproses pengingat termin cicilan.');
     }
     return true;

@@ -41,8 +41,11 @@ export default function JamaahLengkapiData() {
     async function fetchPackages() {
       try {
         setLoading(true);
-        // Mengambil data paket lengkap beserta kuota & ketersediaan dari packageService
-        const data = await packageService.getAll();
+        // Mengambil katalog paket publik terverifikasi SAFAR (published & Travel verified)
+        const isDemoUser = typeof user?.id === 'string' && user.id.startsWith('demo-');
+        const data = isDemoUser
+          ? await packageService.getAll()
+          : await packageService.getPublicPackages();
         setPackagesList(data || []);
 
         // Ambil data jamaah jika sudah ada sebagian di DB
@@ -81,6 +84,12 @@ export default function JamaahLengkapiData() {
 
     if (!packageId) {
       setErrorMsg('Silakan pilih salah satu paket ibadah yang ingin Anda ikuti.');
+      return;
+    }
+
+    const selectedPkg = packagesList.find(p => p.id === packageId);
+    if (!selectedPkg) {
+      setErrorMsg('Paket yang dipilih tidak tersedia atau belum dipublikasikan oleh Travel terverifikasi.');
       return;
     }
 

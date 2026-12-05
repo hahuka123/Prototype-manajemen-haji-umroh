@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { scheduleService } from '../../services/scheduleService';
 import { packageService } from '../../services/packageService';
+import { useAuth } from '../../hooks/useAuth';
 import Modal from '../../components/Modal';
 import { 
   CalendarPlus, 
@@ -18,6 +19,7 @@ import {
 export default function AdminJadwal() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPackageFilter = searchParams.get('packageId') || '';
+  const { travelId } = useAuth();
 
   const [schedules, setSchedules] = useState([]);
   const [packages, setPackages] = useState([]);
@@ -46,8 +48,8 @@ export default function AdminJadwal() {
     setLoadError('');
     try {
       const [pkgs, schs] = await Promise.all([
-        packageService.getAll(),
-        scheduleService.getAll()
+        packageService.getAll({ travelId, requireTravelId: true }),
+        scheduleService.getAll({ travelId, requireTravelId: true })
       ]);
       setPackages(pkgs);
       setSchedules(schs);
@@ -61,7 +63,7 @@ export default function AdminJadwal() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [travelId]);
 
   function handleFilterChange(pkgId) {
     setSelectedPackageId(pkgId);

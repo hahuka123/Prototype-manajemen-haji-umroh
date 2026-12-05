@@ -8,7 +8,7 @@ import { packageService } from '../../services/packageService';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function AdminVerifikasiPembayaran() {
-  const { user } = useAuth();
+  const { user, travelId } = useAuth();
   const [selectedTrx, setSelectedTrx] = useState(null);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
@@ -19,7 +19,7 @@ export default function AdminVerifikasiPembayaran() {
 
   useEffect(() => {
       fetchData();
-  }, []);
+  }, [travelId]);
 
   const fetchData = async () => {
       try {
@@ -27,7 +27,7 @@ export default function AdminVerifikasiPembayaran() {
           const payments = await paymentService.getPendingTransfers();
           
           // Hydrate with Jamaah and Package info
-          const pkgs = await packageService.getPackages();
+          const pkgs = await packageService.getPackages({ travelId, requireTravelId: true });
           const enriched = [];
           for (const p of payments) {
               let jName = '-';

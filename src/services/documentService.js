@@ -250,8 +250,7 @@ export const documentService = {
             .from('documents')
             .update({
                 file_path: filePath,
-                status: 'Menunggu Verifikasi',
-                notes: ''
+                status: 'Menunggu Verifikasi'
             })
             .eq('id', existing.id)
             .select()
@@ -263,8 +262,7 @@ export const documentService = {
                 jamaah_id: jamaahId,
                 document_type: docType,
                 file_path: filePath,
-                status: 'Menunggu Verifikasi',
-                notes: ''
+                status: 'Menunggu Verifikasi'
             }])
             .select()
             .single();
@@ -275,39 +273,8 @@ export const documentService = {
     const newDoc = dbResponse.data;
     const signedUrl = await documentService.getDocumentUrl(filePath);
     
-    // Sinkronisasi status ke tabel jamaah secara asinkron
-    await documentService.syncJamaahDocumentStatus(jamaahId);
-
-    // Kirim notifikasi ke Jamaah dan Admin (non-blocking)
-    try {
-      const { data: jData } = await supabase
-        .from('jamaah')
-        .select('profile_id')
-        .eq('id', jamaahId)
-        .maybeSingle();
-
-      if (jData?.profile_id) {
-        await notificationService.sendNotification({
-          profileId: jData.profile_id,
-          jamaahId: jamaahId,
-          type: 'document_submitted',
-          title: 'Dokumen Berhasil Diunggah',
-          message: `Berkas ${labelDoc} Anda berhasil diunggah dan kini berstatus Menunggu Verifikasi oleh admin biro.`,
-          dedupKey: `jamaah_doc_${newDoc.id}_${Date.now()}`
-        });
-      }
-
-      await notificationService.notifyAdmins({
-        type: 'admin_new_document',
-        title: 'Berkas Dokumen Masuk',
-        message: `Jamaah telah mengunggah dokumen ${labelDoc}. Mohon lakukan verifikasi berkas.`,
-        jamaahId: jamaahId,
-        dedupKey: `admin_doc_${newDoc.id}_${Date.now()}`
-      });
-    } catch (e) {
-      console.warn('[documentService] notify exception:', e);
-    }
-
+    // Notifikasi ke Jamaah dan pemilik Travel otomatis ditangani oleh trigger database
+    // trg_documents_notification pada Supabase (tanpa panggilan RPC client).
     return {
       id: newDoc.id,
       jamaah_id: newDoc.jamaah_id,

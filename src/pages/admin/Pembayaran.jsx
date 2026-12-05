@@ -35,7 +35,7 @@ export default function AdminPembayaran() {
           <p>Catatan seluruh pembayaran paket haji dan umroh baik melalui transfer bank maupun tunai (cash).</p>
         </div>
         <div>
-          <Link to="/admin/pembayaran/catat-cash" className="btn btn-primary">
+          <Link to="/travel/pembayaran/catat-cash" className="btn btn-primary">
             <Plus size={18} />
             <span>Catat Pembayaran Cash</span>
           </Link>

@@ -195,12 +195,14 @@ export default function NotificationBell() {
     handleMarkAsRead(item.id, item.is_read);
     setIsOpen(false);
 
-    if (role === 'admin') {
+    if (role === 'travel') {
       if (item.type === 'admin_new_payment' || item.type === 'payment_submitted') {
-        navigate('/admin/pembayaran/verifikasi');
+        navigate('/travel/pembayaran/verifikasi');
       } else if (item.type === 'admin_new_document' || item.type === 'document_submitted') {
-        navigate('/admin/dokumen');
+        navigate('/travel/dokumen');
       }
+    } else if (role === 'platform_admin') {
+      navigate('/platform/dashboard');
     } else if (role === 'jamaah') {
       if (item.type?.startsWith('payment') || item.type?.startsWith('due') || item.type === 'overdue') {
         navigate('/jamaah/pembayaran');

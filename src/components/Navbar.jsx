@@ -4,16 +4,25 @@ import { LogOut, User, ShieldCheck } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 
 export default function Navbar() {
-  const { profile, role, logout, isConfigured, isDemo } = useAuth();
+  const { profile, travelProfile, role, logout, isConfigured, isDemo } = useAuth();
 
   const displayName = profile?.full_name || 'Pengguna';
-  const displayRole = role === 'admin' ? 'Administrator' : role === 'jamaah' ? 'Jamaah' : 'Pengguna';
+  const displayRole = role === 'platform_admin'
+    ? 'Platform Admin'
+    : role === 'travel'
+      ? 'Admin Travel'
+      : role === 'jamaah'
+        ? 'Jamaah'
+        : 'Pengguna';
+  const subtitle = role === 'travel' && travelProfile?.name
+    ? travelProfile.name
+    : 'Platform Manajemen Haji & Umrah SAFAR';
 
   return (
     <header className="top-navbar">
       <div className="navbar-greeting">
         <h3>
-          Sistem Manajemen Haji & Umroh
+          SAFAR — Haji & Umrah
           {(isDemo || !isConfigured) && (
             <span style={{
               fontSize: '0.68rem',
@@ -28,7 +37,7 @@ export default function Navbar() {
             </span>
           )}
         </h3>
-        <p>Biro Penyelenggara Perjalanan Ibadah Terpadu</p>
+        <p>{subtitle}</p>
       </div>
 
       <div className="navbar-user-menu" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -36,7 +45,7 @@ export default function Navbar() {
 
         <div className="user-badge">
           <div className="user-avatar">
-            {role === 'admin' ? <ShieldCheck size={18} /> : <User size={18} />}
+            {(role === 'platform_admin' || role === 'travel') ? <ShieldCheck size={18} /> : <User size={18} />}
           </div>
           <div className="user-details">
             <div className="user-name">{displayName}</div>

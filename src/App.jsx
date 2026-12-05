@@ -11,7 +11,16 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
-// Halaman Admin
+// Halaman Platform Admin
+import PlatformDashboard from './pages/platform/Dashboard';
+import PlatformTravelList from './pages/platform/TravelList';
+import PlatformTravelDetail from './pages/platform/TravelDetail';
+import PlatformPreviewShell from './pages/platform/PlatformPreviewShell';
+import { createPlatformPreviewService } from './preview/platformPreviewMock';
+
+const previewPlatformService = import.meta.env.DEV ? createPlatformPreviewService() : null;
+
+// Halaman Travel (ex-Admin)
 import AdminDashboard from './pages/admin/Dashboard';
 import AdminJamaah from './pages/admin/Jamaah';
 import AdminDetailJamaah from './pages/admin/DetailJamaah';
@@ -21,6 +30,7 @@ import AdminVerifikasiPembayaran from './pages/admin/VerifikasiPembayaran';
 import AdminCatatPembayaranCash from './pages/admin/CatatPembayaranCash';
 import AdminPaket from './pages/admin/Paket';
 import AdminJadwal from './pages/admin/Jadwal';
+import TravelProfilVerifikasi from './pages/travel/ProfilVerifikasi';
 
 // Halaman Jamaah
 import JamaahDashboard from './pages/jamaah/Dashboard';
@@ -30,6 +40,22 @@ import JamaahDokumen from './pages/jamaah/Dokumen';
 import JamaahPembayaran from './pages/jamaah/Pembayaran';
 import JamaahAjukanPembayaran from './pages/jamaah/AjukanPembayaran';
 import JamaahJadwal from './pages/jamaah/Jadwal';
+
+// Placeholder aman untuk modul baru SAFAR yang belum selesai diimplementasikan
+function RoleModulePlaceholder({ title, description }) {
+  return (
+    <div style={{
+      background: 'var(--bg-card, #fff)',
+      borderRadius: 'var(--radius-lg, 12px)',
+      padding: '28px',
+      border: '1px solid var(--border-color, #e2e8f0)',
+      boxShadow: 'var(--shadow-sm)'
+    }}>
+      <h2 style={{ fontSize: '1.25rem', marginBottom: '8px', color: 'var(--text-main)' }}>{title}</h2>
+      <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', lineHeight: 1.6 }}>{description}</p>
+    </div>
+  );
+}
 
 // Komponen penentu redirect awal berdasarkan role & status onboarding jamaah
 function RootRedirect() {
@@ -51,14 +77,21 @@ function RootRedirect() {
 
       const activeRole = role || profile?.role;
 
-      // 1. Role Admin langsung ke Dashboard Admin
-      if (activeRole === 'admin') {
-        setTargetPath('/admin/dashboard');
+      // 1. Role Platform Admin langsung ke Portal Platform
+      if (activeRole === 'platform_admin') {
+        setTargetPath('/platform/dashboard');
         setChecking(false);
         return;
       }
 
-      // 2. Role Jamaah: periksa kelengkapan data & paket ibadah
+      // 2. Role Travel langsung ke Portal Travel
+      if (activeRole === 'travel') {
+        setTargetPath('/travel/dashboard');
+        setChecking(false);
+        return;
+      }
+
+      // 3. Role Jamaah: periksa kelengkapan data & paket ibadah
       if (activeRole === 'jamaah') {
         // Cek akun demo
         if (isDemo || (typeof user.id === 'string' && user.id.startsWith('demo-'))) {
@@ -200,16 +233,68 @@ export default function App() {
           {/* Root Redirect */}
           <Route path="/" element={<RootRedirect />} />
 
-          {/* Admin Routes */}
-          <Route 
-            path="/admin" 
+          {/* Development-Only Platform Preview Route (dihapus otomatis di production build) */}
+          {import.meta.env.DEV && previewPlatformService && (
+            <Route path="/platform-preview" element={<PlatformPreviewShell />}>
+              <Route index element={<Navigate to="/platform-preview/dashboard" replace />} />
+              <Route
+                path="dashboard"
+                element={<PlatformDashboard service={previewPlatformService} basePath="/platform-preview" />}
+              />
+              <Route
+                path="travel"
+                element={<PlatformTravelList service={previewPlatformService} basePath="/platform-preview" />}
+              />
+              <Route
+                path="travel/:id"
+                element={<PlatformTravelDetail service={previewPlatformService} basePath="/platform-preview" />}
+              />
+            </Route>
+          )}
+
+          {/* Platform Admin Routes */}
+          <Route
+            path="/platform"
             element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute allowedRoles={['platform_admin']}>
                 <Layout />
               </ProtectedRoute>
             }
           >
-            <Route index element={<Navigate to="/admin/dashboard" replace />} />
+            <Route index element={<Navigate to="/platform/dashboard" replace />} />
+            <Route path="dashboard" element={<PlatformDashboard />} />
+            <Route path="travel" element={<PlatformTravelList />} />
+            <Route path="travel/:id" element={<PlatformTravelDetail />} />
+            <Route
+              path="paket"
+              element={
+                <RoleModulePlaceholder
+                  title="Pengawasan Paket Perjalanan"
+                  description="Pengawasan seluruh paket Haji & Umrah yang dipublikasikan lintas Travel."
+                />
+              }
+            />
+            <Route
+              path="pengguna"
+              element={
+                <RoleModulePlaceholder
+                  title="Manajemen Pengguna Platform"
+                  description="Pemantauan akun pengguna lintas peran pada platform SAFAR."
+                />
+              }
+            />
+          </Route>
+
+          {/* Travel Routes (Adaptasi Portal Operasional Biro) */}
+          <Route
+            path="/travel"
+            element={
+              <ProtectedRoute allowedRoles={['travel']}>
+                <Layout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="/travel/dashboard" replace />} />
             <Route path="dashboard" element={<AdminDashboard />} />
             <Route path="jamaah" element={<AdminJamaah />} />
             <Route path="jamaah/:id" element={<AdminDetailJamaah />} />
@@ -219,6 +304,7 @@ export default function App() {
             <Route path="pembayaran/catat-cash" element={<AdminCatatPembayaranCash />} />
             <Route path="paket" element={<AdminPaket />} />
             <Route path="jadwal" element={<AdminJadwal />} />
+            <Route path="profil-verifikasi" element={<TravelProfilVerifikasi />} />
           </Route>
 
           {/* Jamaah Routes */}
@@ -240,7 +326,7 @@ export default function App() {
             <Route path="jadwal" element={<JamaahJadwal />} />
           </Route>
 
-          {/* Fallback Catch-all */}
+          {/* Fallback Catch-all (termasuk rute /admin lama) */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

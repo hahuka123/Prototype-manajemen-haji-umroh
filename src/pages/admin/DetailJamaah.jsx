@@ -23,7 +23,7 @@ import {
 export default function AdminDetailJamaah() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, profile } = useAuth();
+  const { user, profile, travelId } = useAuth();
   const [jamaah, setJamaah] = useState(null);
   const [dokumen, setDokumen] = useState([]);
   const [terms, setTerms] = useState([]);
@@ -59,12 +59,12 @@ export default function AdminDetailJamaah() {
       setTerms(t || []);
       
       if (j && j.paket_id) {
-          const p = await packageService.getPackages();
+          const p = await packageService.getPackages({ travelId, requireTravelId: true });
           setPaket(p.find(pkg => pkg.id === j.paket_id));
       }
       
       if (j && j.jadwal_id) {
-          const s = await scheduleService.getSchedules();
+          const s = await scheduleService.getSchedules({ travelId, requireTravelId: true });
           setJadwal(s.find(sch => sch.id === j.jadwal_id));
       }
     } catch (err) {
@@ -273,7 +273,7 @@ export default function AdminDetailJamaah() {
       <div className="page-header">
         <div className="page-header-title">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-             <button onClick={() => navigate('/admin/jamaah')} className="btn btn-secondary btn-sm" style={{ padding: '6px' }}>
+             <button onClick={() => navigate('/travel/jamaah')} className="btn btn-secondary btn-sm" style={{ padding: '6px' }}>
                 <ArrowLeft size={18} />
              </button>
              <h1>Detail Jamaah: {jamaah.nama_lengkap}</h1>
@@ -489,7 +489,7 @@ export default function AdminDetailJamaah() {
                             <td>{doc.updated_at ? new Date(doc.updated_at).toLocaleDateString('id-ID') : '-'}</td>
                             <td>
                                 {doc.status === 'Menunggu Verifikasi' && (
-                                    <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/dokumen')}>Verifikasi di Antrean</button>
+                                    <button className="btn btn-secondary btn-sm" onClick={() => navigate('/travel/dokumen')}>Verifikasi di Antrean</button>
                                 )}
                                 {doc.status !== 'Belum Ada' && doc.status !== 'Menunggu Verifikasi' && (
                                      doc.url ? (

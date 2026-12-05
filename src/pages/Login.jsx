@@ -15,15 +15,25 @@ export default function Login() {
 
   const from = location.state?.from?.pathname;
 
+  function getDestinationByRole(userRole, fromPath) {
+    if (userRole === 'platform_admin') {
+      return fromPath && fromPath.startsWith('/platform') ? fromPath : '/platform';
+    }
+    if (userRole === 'travel') {
+      return fromPath && fromPath.startsWith('/travel') ? fromPath : '/travel';
+    }
+    if (userRole === 'jamaah') {
+      return fromPath && fromPath.startsWith('/jamaah') ? fromPath : '/jamaah';
+    }
+    return null;
+  }
+
   // Jika pengguna sudah terautentikasi dan memiliki role valid, arahkan langsung ke dashboard
   React.useEffect(() => {
     if (!loading && user && role) {
-      if (role === 'admin') {
-        const adminDest = from && from.startsWith('/admin') ? from : '/admin/dashboard';
-        navigate(adminDest, { replace: true });
-      } else if (role === 'jamaah') {
-        const jamaahDest = from && from.startsWith('/jamaah') ? from : '/';
-        navigate(jamaahDest, { replace: true });
+      const dest = getDestinationByRole(role, from);
+      if (dest) {
+        navigate(dest, { replace: true });
       }
     }
   }, [user, role, loading, from, navigate]);
@@ -51,15 +61,10 @@ export default function Login() {
 
       // 2. Navigasi hanya setelah identitas dan role tervalidasi
       const userRole = authResult?.role;
+      const dest = getDestinationByRole(userRole, from);
 
-      if (userRole === 'admin') {
-        // Jika sebelumnya diarahkan dari rute admin tertentu, kembali ke rute tersebut
-        const adminDest = from && from.startsWith('/admin') ? from : '/admin/dashboard';
-        navigate(adminDest, { replace: true });
-      } else if (userRole === 'jamaah') {
-        // Jika sebelumnya diarahkan dari rute jamaah tertentu
-        const jamaahDest = from && from.startsWith('/jamaah') ? from : '/';
-        navigate(jamaahDest, { replace: true });
+      if (dest) {
+        navigate(dest, { replace: true });
       } else {
         // Pengguna tanpa role yang valid tidak boleh masuk
         setErrorMsg('Role akun Anda tidak valid atau tidak memiliki hak akses dashboard.');
@@ -75,11 +80,8 @@ export default function Login() {
   function handleDemoSelect(role) {
     try {
       demoLogin(role);
-      if (role === 'admin') {
-        navigate('/admin/dashboard', { replace: true });
-      } else {
-        navigate('/jamaah/dashboard', { replace: true });
-      }
+      const dest = getDestinationByRole(role);
+      navigate(dest || '/login', { replace: true });
     } catch (err) {
       setErrorMsg(err.message || 'Gagal mengaktifkan mode demo.');
     }
@@ -253,7 +255,7 @@ export default function Login() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <button
                 type="button"
-                onClick={() => handleDemoSelect('admin')}
+                onClick={() => handleDemoSelect('travel')}
                 className="btn btn-secondary"
                 disabled={isSubmitting}
                 style={{
@@ -269,7 +271,7 @@ export default function Login() {
                 }}
               >
                 <ShieldCheck size={16} />
-                <span>Demo Admin</span>
+                <span>Demo Travel</span>
               </button>
 
               <button

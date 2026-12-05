@@ -7,9 +7,11 @@ import { documentService } from '../../services/documentService';
 import { paymentService } from '../../services/paymentService';
 import { scheduleService } from '../../services/scheduleService';
 import { packageService } from '../../services/packageService';
-import { mlService } from '../../services/mlService';
+import { mlService, extractPredictionJamaahName, extractPredictionPackageId } from '../../services/mlService';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function AdminDashboard() {
+  const { travelId, travelProfile } = useAuth();
   const [metrics, setMetrics] = useState({
     totalJamaah: 0,
     jamaahAktif: 0,
@@ -39,8 +41,8 @@ export default function AdminDashboard() {
           jamaahService.getJamaah(),
           documentService.getPendingVerifications(),
           paymentService.getPendingTransfers(),
-          scheduleService.getSchedules(),
-          packageService.getPackages(),
+          scheduleService.getSchedules({ travelId, requireTravelId: true }),
+          packageService.getPackages({ travelId, requireTravelId: true }),
           mlService.getModelStatus(),
           mlService.getRiskPredictions()
         ]);
@@ -105,21 +107,40 @@ export default function AdminDashboard() {
       }
     };
     fetchData();
-  }, []);
+  }, [travelId]);
 
   return (
     <div>
       <div className="page-header">
         <div className="page-header-title">
-          <h1>Dashboard Administrator</h1>
+          <h1>Dashboard Travel</h1>
           <p>Pusat pemantauan administrasi jamaah, status dokumen, verifikasi pembayaran, dan keberangkatan.</p>
+          {travelProfile && (
+            <div style={{ marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem' }}>
+              <span style={{
+                padding: '3px 10px',
+                borderRadius: '9999px',
+                fontWeight: 600,
+                background: travelProfile.verification_status === 'verified' ? '#ecfdf5' : '#fef3c7',
+                color: travelProfile.verification_status === 'verified' ? '#065f46' : '#92400e',
+                border: `1px solid ${travelProfile.verification_status === 'verified' ? '#6ee7b7' : '#fcd34d'}`
+              }}>
+                Status Travel: {travelProfile.verification_status}
+              </span>
+              {travelProfile.verification_status !== 'verified' && (
+                <Link to="/travel/profil-verifikasi" style={{ color: 'var(--primary-600)', fontWeight: 600 }}>
+                  Kelola Profil & Verifikasi →
+                </Link>
+              )}
+            </div>
+          )}
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>
-          <Link to="/admin/pembayaran/verifikasi" className="btn btn-accent btn-sm">
+          <Link to="/travel/pembayaran/verifikasi" className="btn btn-accent btn-sm">
             <Clock size={16} />
             <span>Verifikasi Transfer ({metrics.pendingVerifikasi})</span>
           </Link>
-          <Link to="/admin/pembayaran/catat-cash" className="btn btn-primary btn-sm">
+          <Link to="/travel/pembayaran/catat-cash" className="btn btn-primary btn-sm">
             <span>+ Catat Bayar Cash</span>
           </Link>
         </div>
@@ -191,7 +212,7 @@ export default function AdminDashboard() {
               {terdekat?.time ? ` (${terdekat.time.slice(0, 5)})` : ''}
             </p>
           </div>
-          <Link to="/admin/jadwal" className="btn btn-accent" style={{ color: '#fff' }}>
+          <Link to="/travel/jadwal" className="btn btn-accent" style={{ color: '#fff' }}>
             Lihat Detail Jadwal
           </Link>
         </div>
@@ -246,7 +267,9 @@ export default function AdminDashboard() {
           }}>
             <BrainCircuit size={36} style={{ margin: '0 auto 10px', color: '#94a3b8' }} />
             <div style={{ fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
-              {mlStatus.message || 'Model prediksi belum tersedia. Sistem menunggu dataset pembayaran yang memadai.'}
+              {mlStatus.isReady && riskPredictions.length === 0
+                ? 'Model aktif, belum ada prediksi risiko keterlambatan termin untuk Travel ini.'
+                : (mlStatus.message || 'Model prediksi belum tersedia. Sistem menunggu dataset pembayaran yang memadai.')}
             </div>
             <p style={{ fontSize: '0.82rem', margin: 0 }}>
               Sistem membutuhkan data historis pelunasan termin yang mencukupi untuk melakukan pelatihan model secara valid tanpa manipulasi skor.
@@ -277,8 +300,8 @@ export default function AdminDashboard() {
 
                   return (
                     <tr key={p.id}>
-                      <td style={{ fontWeight: 600 }}>{p.jamaah?.full_name || 'Jamaah'}</td>
-                      <td>{paketMap[p.jamaah?.paket_id] || '-'}</td>
+                      <td style={{ fontWeight: 600 }}>{extractPredictionJamaahName(p)}</td>
+                      <td>{paketMap[extractPredictionPackageId(p)] || '-'}</td>
                       <td>{p.term?.title || `Termin #${p.term?.term_number || '-'}`}</td>
                       <td>
                         {p.term?.due_date ? new Date(p.term.due_date).toLocaleDateString('id-ID', {
@@ -313,7 +336,7 @@ export default function AdminDashboard() {
               Verifikasi transfer bank yang diunggah oleh jamaah.
             </p>
           </div>
-          <Link to="/admin/pembayaran/verifikasi" className="btn btn-secondary btn-sm">
+          <Link to="/travel/pembayaran/verifikasi" className="btn btn-secondary btn-sm">
             Lihat Semua Antrean
           </Link>
         </div>
@@ -350,7 +373,7 @@ export default function AdminDashboard() {
                       <span className="status-badge pending">Menunggu Verifikasi</span>
                     </td>
                     <td>
-                      <Link to="/admin/pembayaran/verifikasi" className="btn btn-primary btn-sm">
+                      <Link to="/travel/pembayaran/verifikasi" className="btn btn-primary btn-sm">
                         Periksa
                       </Link>
                     </td>

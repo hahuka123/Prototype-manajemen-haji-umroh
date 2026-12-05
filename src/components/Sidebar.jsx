@@ -11,12 +11,21 @@ import {
   Package, 
   CalendarDays, 
   UserCircle2, 
-  Send
+  Send,
+  Building2,
+  ShieldCheck
 } from 'lucide-react';
 
 export default function Sidebar() {
   const { role } = useAuth();
-  const isAdmin = role === 'admin';
+  const isPlatformAdmin = role === 'platform_admin';
+  const isTravel = role === 'travel';
+
+  const subtitle = isPlatformAdmin
+    ? 'Portal Platform Admin'
+    : isTravel
+      ? 'Portal Travel'
+      : 'Portal Jamaah';
 
   return (
     <aside className="sidebar">
@@ -24,28 +33,61 @@ export default function Sidebar() {
       <div className="sidebar-brand">
         <div className="sidebar-logo">🕋</div>
         <div>
-          <div className="sidebar-title">Haji & Umroh</div>
-          <div className="sidebar-subtitle">
-            {isAdmin ? 'Portal Administrasi' : 'Portal Jamaah'}
-          </div>
+          <div className="sidebar-title">SAFAR</div>
+          <div className="sidebar-subtitle">{subtitle}</div>
         </div>
       </div>
 
       {/* Navigation List */}
       <nav className="sidebar-nav">
-        {isAdmin ? (
+        {isPlatformAdmin ? (
           <>
-            <div className="sidebar-section-title">Menu Utama</div>
+            <div className="sidebar-section-title">Platform SAFAR</div>
             <NavLink 
-              to="/admin/dashboard" 
+              to="/platform/dashboard" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <LayoutDashboard size={19} />
-              <span>Dashboard Admin</span>
+              <span>Dashboard Platform</span>
             </NavLink>
 
             <NavLink 
-              to="/admin/jamaah" 
+              to="/platform/travel" 
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <Building2 size={19} />
+              <span>Verifikasi Travel</span>
+            </NavLink>
+
+            <NavLink 
+              to="/platform/paket" 
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <Package size={19} />
+              <span>Pengawasan Paket</span>
+            </NavLink>
+
+            <NavLink 
+              to="/platform/pengguna" 
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <Users size={19} />
+              <span>Manajemen Pengguna</span>
+            </NavLink>
+          </>
+        ) : isTravel ? (
+          <>
+            <div className="sidebar-section-title">Menu Utama</div>
+            <NavLink 
+              to="/travel/dashboard" 
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <LayoutDashboard size={19} />
+              <span>Dashboard Travel</span>
+            </NavLink>
+
+            <NavLink 
+              to="/travel/jamaah" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <Users size={19} />
@@ -53,7 +95,7 @@ export default function Sidebar() {
             </NavLink>
 
             <NavLink 
-              to="/admin/dokumen" 
+              to="/travel/dokumen" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <FileCheck2 size={19} />
@@ -62,7 +104,7 @@ export default function Sidebar() {
 
             <div className="sidebar-section-title">Keuangan</div>
             <NavLink 
-              to="/admin/pembayaran" 
+              to="/travel/pembayaran" 
               end
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
@@ -71,7 +113,7 @@ export default function Sidebar() {
             </NavLink>
 
             <NavLink 
-              to="/admin/pembayaran/verifikasi" 
+              to="/travel/pembayaran/verifikasi" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <CheckSquare size={19} />
@@ -79,7 +121,7 @@ export default function Sidebar() {
             </NavLink>
 
             <NavLink 
-              to="/admin/pembayaran/catat-cash" 
+              to="/travel/pembayaran/catat-cash" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <Banknote size={19} />
@@ -88,7 +130,7 @@ export default function Sidebar() {
 
             <div className="sidebar-section-title">Operasional</div>
             <NavLink 
-              to="/admin/paket" 
+              to="/travel/paket" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <Package size={19} />
@@ -96,11 +138,19 @@ export default function Sidebar() {
             </NavLink>
 
             <NavLink 
-              to="/admin/jadwal" 
+              to="/travel/jadwal" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <CalendarDays size={19} />
               <span>Jadwal Keberangkatan</span>
+            </NavLink>
+
+            <NavLink 
+              to="/travel/profil-verifikasi" 
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <ShieldCheck size={19} />
+              <span>Profil & Verifikasi</span>
             </NavLink>
           </>
         ) : (

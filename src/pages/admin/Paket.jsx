@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { packageService } from '../../services/packageService';
+import { useAuth } from '../../hooks/useAuth';
 import Modal from '../../components/Modal';
 import { 
   PackagePlus, 
@@ -16,6 +17,7 @@ import {
 
 export default function AdminPaket() {
   const navigate = useNavigate();
+  const { travelId, travelProfile } = useAuth();
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -34,7 +36,8 @@ export default function AdminPaket() {
     return_date: '',
     duration: '',
     quota: '',
-    description: ''
+    description: '',
+    is_published: false
   });
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -42,7 +45,7 @@ export default function AdminPaket() {
     setLoading(true);
     setLoadError('');
     try {
-      const data = await packageService.getAll();
+      const data = await packageService.getAll({ travelId, requireTravelId: true });
       setPackages(data);
     } catch (e) {
       console.error(e);
@@ -54,7 +57,7 @@ export default function AdminPaket() {
 
   useEffect(() => {
     loadPackages();
-  }, []);
+  }, [travelId]);
 
   function calculateDuration(dep, ret) {
     if (!dep || !ret) return '';
@@ -93,7 +96,8 @@ export default function AdminPaket() {
       return_date: '',
       duration: '',
       quota: '',
-      description: ''
+      description: '',
+      is_published: false
     });
     setErrorMsg('');
     setIsModalOpen(true);
@@ -109,7 +113,8 @@ export default function AdminPaket() {
       return_date: pkg.return_date || pkg.tanggal_kepulangan || '',
       duration: String(pkg.duration ?? pkg.durasi_hari ?? ''),
       quota: (pkg.quota !== null && pkg.quota !== undefined) ? String(pkg.quota) : '',
-      description: pkg.description || pkg.deskripsi || ''
+      description: pkg.description || pkg.deskripsi || '',
+      is_published: Boolean(pkg.is_published)
     });
     setErrorMsg('');
     setIsModalOpen(true);
@@ -187,7 +192,8 @@ export default function AdminPaket() {
       return_date: formData.return_date,
       duration: durNum,
       quota: quotaNum,
-      description: formData.description.trim()
+      description: formData.description.trim(),
+      is_published: Boolean(formData.is_published)
     };
 
     setSubmitting(true);
@@ -388,7 +394,7 @@ export default function AdminPaket() {
                 <button 
                   className="btn btn-primary btn-sm" 
                   style={{ flex: 2 }}
-                  onClick={() => navigate(`/admin/jadwal?packageId=${pkg.id}`)}
+                  onClick={() => navigate(`/travel/jadwal?packageId=${pkg.id}`)}
                   disabled={deletingId === pkg.id}
                 >
                   <CalendarDays size={14} />
@@ -557,6 +563,17 @@ export default function AdminPaket() {
                 Kapasitas maksimal jamaah untuk paket perjalanan (minimal 1).
               </span>
             </div>
+          </div>
+
+          <div className="form-group" style={{ marginTop: '10px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 500 }}>
+              <input
+                type="checkbox"
+                checked={Boolean(formData.is_published)}
+                onChange={(e) => setFormData({ ...formData, is_published: e.target.checked })}
+              />
+              <span>Publikasikan ke Katalog SAFAR (hanya tampil di publik jika Travel berstatus verified)</span>
+            </label>
           </div>
 
           <div className="form-group">

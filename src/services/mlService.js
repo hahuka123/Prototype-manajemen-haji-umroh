@@ -1,5 +1,13 @@
 import { supabase, isConfigured } from './supabase.js';
 
+export function extractPredictionJamaahName(pred) {
+  return pred?.jamaah?.profile?.full_name || pred?.jamaah?.full_name || 'Jamaah';
+}
+
+export function extractPredictionPackageId(pred) {
+  return pred?.jamaah?.package_id || pred?.jamaah?.paket_id || null;
+}
+
 export const mlService = {
   /**
    * Mengambil status kesiapan model dan versi aktif dari tabel ml_models.
@@ -69,28 +77,31 @@ export const mlService = {
           jamaah_id,
           jamaah:jamaah_id (
             id,
-            full_name,
             nik,
-            paket_id
+            package_id,
+            travel_id,
+            profile:profile_id (
+              full_name
+            )
           ),
           term:term_id (
             id,
             term_number,
             title,
             amount,
-            due_date,
-            status
+            due_date
           )
         `)
         .order('risk_score', { ascending: false });
 
-      if (error || !data) {
-        return [];
+      if (error) {
+        throw new Error(`Gagal memuat prediksi ML: ${error.message}`);
       }
 
-      return data;
+      return data || [];
     } catch (e) {
-      return [];
+      console.error('[mlService] Error getRiskPredictions:', e?.message || e);
+      throw e;
     }
   }
 };

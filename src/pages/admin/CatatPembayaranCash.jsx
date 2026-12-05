@@ -9,7 +9,7 @@ import { useAuth } from '../../hooks/useAuth';
 
 export default function AdminCatatPembayaranCash() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, travelId } = useAuth();
 
   // State form
   const [jamaahList, setJamaahList] = useState([]);
@@ -33,7 +33,7 @@ export default function AdminCatatPembayaranCash() {
               setLoading(true);
               const [jData, pData] = await Promise.all([
                   jamaahService.getJamaah(),
-                  packageService.getPackages()
+                  packageService.getPackages({ travelId, requireTravelId: true })
               ]);
               setJamaahList(jData);
               setPackages(pData);
@@ -47,7 +47,7 @@ export default function AdminCatatPembayaranCash() {
           }
       };
       fetchData();
-  }, []);
+  }, [travelId]);
 
   useEffect(() => {
     if (!selectedJamaahId) {
@@ -110,7 +110,7 @@ export default function AdminCatatPembayaranCash() {
         
         setIsSuccess(true);
         setTimeout(() => {
-          navigate('/admin/pembayaran');
+          navigate('/travel/pembayaran');
         }, 1500);
     } catch (err) {
         alert(err.message);
@@ -290,7 +290,7 @@ export default function AdminCatatPembayaranCash() {
                 type="button"
                 className="btn btn-secondary"
                 style={{ flex: 1 }}
-                onClick={() => navigate('/admin/pembayaran')}
+                onClick={() => navigate('/travel/pembayaran')}
               >
                 Batal
               </button>

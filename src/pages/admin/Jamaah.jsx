@@ -3,8 +3,10 @@ import { UserPlus, Search, Filter, Eye, AlertCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { jamaahService } from '../../services/jamaahService';
 import { packageService } from '../../services/packageService';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function AdminJamaah() {
+  const { travelId } = useAuth();
   const [jamaahList, setJamaahList] = useState([]);
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -21,7 +23,7 @@ export default function AdminJamaah() {
         setLoadError('');
         const [jData, pData] = await Promise.all([
           jamaahService.getJamaah(),
-          packageService.getPackages()
+          packageService.getPackages({ travelId, requireTravelId: true })
         ]);
         setJamaahList(jData);
         setPackages(pData);
@@ -33,7 +35,7 @@ export default function AdminJamaah() {
       }
     };
     fetchData();
-  }, []);
+  }, [travelId]);
 
   const getPackageName = (id) => {
     const p = packages.find(pkg => pkg.id === id);
@@ -163,7 +165,7 @@ export default function AdminJamaah() {
                     <td>
                       <button 
                         className="btn btn-secondary btn-sm" 
-                        onClick={() => navigate(`/admin/jamaah/${j.id}`)}
+                        onClick={() => navigate(`/travel/jamaah/${j.id}`)}
                         style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
                       >
                         <Eye size={14} /> Detail

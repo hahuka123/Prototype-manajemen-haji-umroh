@@ -6,9 +6,12 @@ const AuthContext = createContext(null);
 // Konfigurasi apakah mode demo diizinkan (default: false untuk keamanan data produksi; aktif hanya jika VITE_ALLOW_DEMO_MODE='true')
 const isDemoAllowed = import.meta.env.VITE_ALLOW_DEMO_MODE === 'true';
 
+const VALID_ROLES = ['platform_admin', 'travel', 'jamaah'];
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [travelProfile, setTravelProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState(null);
   const [isDemo, setIsDemo] = useState(false);
@@ -17,14 +20,15 @@ export function AuthProvider({ children }) {
   const fetchUserProfile = useCallback(async (userId) => {
     if (!userId) {
       setProfile(null);
+      setTravelProfile(null);
       setProfileError(null);
-      return { profile: null, error: null };
+      return { profile: null, travelProfile: null, error: null };
     }
 
     if (!isConfigured) {
       const err = new Error('Supabase client belum dikonfigurasi di .env');
       setProfileError(err.message);
-      return { profile: null, error: err, isQueryError: true };
+      return { profile: null, travelProfile: null, error: err, isQueryError: true };
     }
 
     try {
@@ -37,37 +41,58 @@ export function AuthProvider({ children }) {
       if (error) {
         console.error('[useAuth] Error fetching profile:', error.message);
         setProfile(null);
+        setTravelProfile(null);
         const errMsg = `Gagal memuat data profil dari database: ${error.message}`;
         setProfileError(errMsg);
-        return { profile: null, error: new Error(errMsg), isQueryError: true };
+        return { profile: null, travelProfile: null, error: new Error(errMsg), isQueryError: true };
       }
 
       if (!data) {
         console.warn(`[useAuth] Profil dengan ID ${userId} tidak ditemukan di tabel profiles.`);
         setProfile(null);
+        setTravelProfile(null);
         const errMsg = 'Profil akun belum terhubung di database (tabel profiles). Hubungi administrator untuk memastikan profil akun Anda telah dibuat.';
         setProfileError(errMsg);
-        return { profile: null, error: new Error(errMsg), isNotFound: true };
+        return { profile: null, travelProfile: null, error: new Error(errMsg), isNotFound: true };
       }
 
-      // Validasi role resmi: HANYA 'admin' dan 'jamaah' yang sah
-      if (data.role !== 'admin' && data.role !== 'jamaah') {
+      // Validasi role resmi SAFAR: 'platform_admin', 'travel', dan 'jamaah'
+      if (!VALID_ROLES.includes(data.role)) {
         console.warn(`[useAuth] Role pengguna tidak valid: "${data.role}"`);
-        setProfile(null); // Jangan set data profil jika role tidak dikenali
-        const errMsg = `Role akun "${data.role || 'kosong'}" tidak dikenali oleh sistem. Hanya role "admin" dan "jamaah" yang diizinkan.`;
+        setProfile(null);
+        setTravelProfile(null);
+        const errMsg = `Role akun "${data.role || 'kosong'}" tidak dikenali oleh sistem SAFAR. Hanya role "platform_admin", "travel", dan "jamaah" yang diizinkan.`;
         setProfileError(errMsg);
-        return { profile: null, error: new Error(errMsg), isInvalidRole: true };
+        return { profile: null, travelProfile: null, error: new Error(errMsg), isInvalidRole: true };
+      }
+
+      // Untuk role 'travel', muat data Travel yang dimiliki oleh owner_profile_id
+      let loadedTravel = null;
+      if (data.role === 'travel') {
+        const { data: travelData, error: travelErr } = await supabase
+          .from('travels')
+          .select('*')
+          .eq('owner_profile_id', userId)
+          .maybeSingle();
+
+        if (travelErr) {
+          console.warn('[useAuth] Gagal memuat profil Travel:', travelErr.message);
+        } else {
+          loadedTravel = travelData || null;
+        }
       }
 
       setProfile(data);
+      setTravelProfile(loadedTravel);
       setProfileError(null);
-      return { profile: data, error: null };
+      return { profile: data, travelProfile: loadedTravel, error: null };
     } catch (err) {
       console.error('[useAuth] Exception fetchUserProfile:', err);
       setProfile(null);
+      setTravelProfile(null);
       const errMsg = err.message || 'Terjadi kesalahan jaringan saat memeriksa profil pengguna.';
       setProfileError(errMsg);
-      return { profile: null, error: err, isQueryError: true };
+      return { profile: null, travelProfile: null, error: err, isQueryError: true };
     }
   }, []);
 
@@ -150,6 +175,7 @@ export function AuthProvider({ children }) {
           if (event === 'SIGNED_OUT') {
             setUser(null);
             setProfile(null);
+            setTravelProfile(null);
             setIsDemo(false);
             setProfileError(null);
             setLoading(false);
@@ -221,11 +247,11 @@ export function AuthProvider({ children }) {
     }
 
     // Ambil dan validasi profil resmi dari tabel profiles
-    const { profile: userProfile, error: profileErr } = await fetchUserProfile(data.user.id);
+    const { profile: userProfile, travelProfile: userTravelProfile, error: profileErr } = await fetchUserProfile(data.user.id);
     
     // Tangani kegagalan mengambil profil dengan aman tanpa menganggap sebagai Jamaah otomatis:
     // Jika profil tidak ditemukan, error query, atau role tidak sah, batalkan sesi Supabase agar tidak meninggalkan sesi aktif yang invalid
-    if (profileErr || !userProfile || (userProfile.role !== 'admin' && userProfile.role !== 'jamaah')) {
+    if (profileErr || !userProfile || !VALID_ROLES.includes(userProfile.role)) {
       try {
         await supabase.auth.signOut();
       } catch (signOutErr) {
@@ -233,6 +259,7 @@ export function AuthProvider({ children }) {
       }
       setUser(null);
       setProfile(null);
+      setTravelProfile(null);
 
       if (profileErr) {
         throw profileErr;
@@ -240,16 +267,18 @@ export function AuthProvider({ children }) {
       if (!userProfile) {
         throw new Error('Autentikasi berhasil, namun profil akun Anda belum terhubung di tabel profiles database.');
       }
-      throw new Error(`Role akun "${userProfile.role || 'kosong'}" tidak sah. Hanya role "admin" dan "jamaah" yang diizinkan.`);
+      throw new Error(`Role akun "${userProfile.role || 'kosong'}" tidak sah. Hanya role "platform_admin", "travel", dan "jamaah" yang diizinkan.`);
     }
 
     setUser(data.user);
     setProfile(userProfile);
+    setTravelProfile(userTravelProfile || null);
     setProfileError(null);
 
     return {
       user: data.user,
       profile: userProfile,
+      travelProfile: userTravelProfile || null,
       role: userProfile.role
     };
   }
@@ -282,28 +311,37 @@ export function AuthProvider({ children }) {
   }
 
   // Demo Login eksplisit HANYA jika mode demo diizinkan
-  function demoLogin(role = 'admin') {
+  function demoLogin(role = 'travel') {
     if (!isDemoAllowed) {
       throw new Error('Mode demo dinonaktifkan di environment ini.');
     }
 
-    const isAdm = role === 'admin';
+    const normalizedRole = VALID_ROLES.includes(role) ? role : 'jamaah';
     const mockUser = {
-      id: isAdm ? 'demo-admin-id-123' : 'demo-jamaah-id-456',
-      email: isAdm ? 'admin@travelhaji.com' : 'jamaah@gmail.com',
-      user_metadata: { role }
+      id: `demo-${normalizedRole}-id-123`,
+      email: normalizedRole === 'platform_admin'
+        ? 'platform@safar.id'
+        : normalizedRole === 'travel'
+          ? 'travel@safar.id'
+          : 'jamaah@gmail.com',
+      user_metadata: { role: normalizedRole }
     };
 
     const mockProfile = {
       id: mockUser.id,
-      full_name: isAdm ? 'Ustadz Ahmad Rasyid (Admin Travel)' : 'H. Muhammad Fauzan',
-      role: role,
-      phone: isAdm ? '08119876543' : '081234567890'
+      full_name: normalizedRole === 'platform_admin'
+        ? 'Platform Admin SAFAR'
+        : normalizedRole === 'travel'
+          ? 'Ustadz Ahmad Rasyid (Admin Travel)'
+          : 'H. Muhammad Fauzan',
+      role: normalizedRole,
+      phone: normalizedRole === 'jamaah' ? '081234567890' : '08119876543'
     };
 
     localStorage.setItem('demo_auth_user', JSON.stringify({ user: mockUser, profile: mockProfile }));
     setUser(mockUser);
     setProfile(mockProfile);
+    setTravelProfile(normalizedRole === 'travel' ? { id: 'demo-travel-1', name: 'SAFAR Travel Demo', verification_status: 'verified' } : null);
     setIsDemo(true);
     setProfileError(null);
   }
@@ -321,17 +359,21 @@ export function AuthProvider({ children }) {
     }
     setUser(null);
     setProfile(null);
+    setTravelProfile(null);
     setProfileError(null);
   }
 
-  // Role resmi HANYA diambil dari profile.role yang sah ('admin' atau 'jamaah')
-  const validRole = (profile?.role === 'admin' || profile?.role === 'jamaah') ? profile.role : null;
+  // Role resmi HANYA diambil dari profile.role yang sah ('platform_admin', 'travel', atau 'jamaah')
+  const validRole = VALID_ROLES.includes(profile?.role) ? profile.role : null;
 
   const value = {
     user,
     profile,
+    travelProfile,
+    travelId: travelProfile?.id || null,
     role: validRole,
-    isAdmin: validRole === 'admin',
+    isPlatformAdmin: validRole === 'platform_admin',
+    isTravel: validRole === 'travel',
     isJamaah: validRole === 'jamaah',
     loading,
     profileError,
@@ -341,7 +383,7 @@ export function AuthProvider({ children }) {
     register,
     logout,
     demoLogin,
-    refreshProfile: () => user ? fetchUserProfile(user.id) : Promise.resolve({ profile: null }),
+    refreshProfile: () => user ? fetchUserProfile(user.id) : Promise.resolve({ profile: null, travelProfile: null }),
     isConfigured
   };
 

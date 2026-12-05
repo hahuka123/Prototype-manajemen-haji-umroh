@@ -386,41 +386,9 @@ export const paymentService = {
       throw new Error(error.message || 'Gagal mengajukan pembayaran transfer.');
     }
 
-    const result = mapPayment(data);
-
-    // Kirim notifikasi ke Jamaah dan Admin (non-blocking)
-    try {
-      const { data: jData } = await supabase
-        .from('jamaah')
-        .select('profile_id')
-        .eq('id', payload.jamaah_id)
-        .maybeSingle();
-
-      if (jData?.profile_id) {
-        await notificationService.sendNotification({
-          profileId: jData.profile_id,
-          jamaahId: payload.jamaah_id,
-          type: 'payment_submitted',
-          title: 'Konfirmasi Transfer Terkirim',
-          message: `Pengajuan transfer sebesar Rp ${nominalNum.toLocaleString('id-ID')} berhasil dikirim dan menunggu verifikasi admin.`,
-          relatedPaymentId: data?.id,
-          dedupKey: `pay_submitted_${data?.id}`
-        });
-      }
-
-      await notificationService.notifyAdmins({
-        type: 'admin_new_payment',
-        title: 'Pembayaran Transfer Masuk',
-        message: `Jamaah telah mengajukan transfer sebesar Rp ${nominalNum.toLocaleString('id-ID')}. Mohon verifikasi bukti transaksi.`,
-        jamaahId: payload.jamaah_id,
-        relatedPaymentId: data?.id,
-        dedupKey: `admin_pay_${data?.id}`
-      });
-    } catch (e) {
-      console.warn('[paymentService] notify error:', e);
-    }
-
-    return result;
+    // Notifikasi ke Jamaah dan pemilik Travel otomatis ditangani oleh trigger database
+    // trg_payments_notification pada Supabase (tanpa panggilan RPC client).
+    return mapPayment(data);
   },
 
   submitCash: async (payload, adminId) => {
