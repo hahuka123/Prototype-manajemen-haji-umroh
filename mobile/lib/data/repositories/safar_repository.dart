@@ -1,0 +1,772 @@
+import 'dart:typed_data';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/validation/input_validation.dart';
+
+const documentLabels = <String, String>{
+  'ktp': 'KTP',
+  'kk': 'Kartu Keluarga',
+  'passport': 'Paspor',
+  'foto': 'Pas Foto',
+  'buku-nikah': 'Buku Nikah',
+  'kesehatan': 'Dokumen Kesehatan',
+};
+
+class SafarRepository {
+  SafarRepository(this._client);
+
+  final SupabaseClient _client;
+
+  Future<Map<String, dynamic>?> jamaahForProfile(String profileId) async {
+    final row = await _client
+        .from('jamaah')
+        .select(
+          '*, packages:package_id(id, name, type, price, departure_date, return_date, duration)',
+        )
+        .eq('profile_id', profileId)
+        .maybeSingle();
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  Future<Map<String, dynamic>?> travelForOwner(String profileId) async {
+    final row = await _client
+        .from('travels')
+        .select('id, name, verification_status, owner_profile_id')
+        .eq('owner_profile_id', profileId)
+        .maybeSingle();
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  Future<Map<String, dynamic>> loadSection(
+    String role,
+    String section,
+    String profileId,
+  ) async {
+    switch (section) {
+      case 'Beranda':
+        return _loadDashboard(role, profileId);
+      case 'Profil':
+        return _loadProfile(role, profileId);
+      case 'Jamaah':
+        return _loadJamaahList(profileId);
+      case 'Paket':
+        return _loadPackages(role, profileId);
+      case 'Dokumen':
+        return _loadDocuments(role, profileId);
+      case 'Tagihan':
+      case 'Pembayaran':
+        return _loadPayments(role, profileId);
+      case 'Jadwal':
+        return _loadSchedules(role, profileId);
+      case 'Notifikasi':
+        return _loadNotifications(profileId);
+      case 'Travel':
+        return _loadTravels();
+      case 'Pengguna':
+        return _loadUsers();
+      default:
+        throw StateError('Halaman SAFAR tidak dikenal: $section');
+    }
+  }
+
+  Future<Map<String, dynamic>> _loadDashboard(
+    String role,
+    String profileId,
+  ) async {
+    if (role == 'jamaah') {
+      final jamaah = await jamaahForProfile(profileId);
+      if (jamaah == null) {
+        return {
+          'summary': const {},
+          'items': const [],
+          'notice':
+              'Data jamaah belum terhubung. Hubungi Travel untuk bantuan.',
+        };
+      }
+      final response = await _client
+          .from('v_jamaah_billing_summary')
+          .select('*')
+          .eq('profile_id', profileId)
+          .maybeSingle();
+      final billing = response == null
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(response);
+      final documents = await _documentsForJamaah(jamaah['id'] as String);
+      final schedules = await _schedulesForPackage(
+        jamaah['package_id'] as String?,
+      );
+      return {
+        'summary': billing,
+        'jamaah': jamaah,
+        'documents': documents,
+        'items': schedules.take(3).toList(),
+      };
+    }
+
+    if (role == 'travel') {
+      final travel = await travelForOwner(profileId);
+      if (travel == null) {
+        return {
+          'summary': const {},
+          'items': const [],
+          'notice': 'Profil Travel belum tersedia untuk akun ini.',
+        };
+      }
+      final travelId = travel['id'] as String;
+      final tenantRows = await Future.wait([
+        _client.from('jamaah').select('id').eq('travel_id', travelId),
+        _client.from('packages').select('id').eq('travel_id', travelId),
+      ]);
+      final jamaahIds = _rows(tenantRows[0]).map((row) => row['id']).toList();
+      final reviewCounts = jamaahIds.isEmpty
+          ? [<Map<String, dynamic>>[], <Map<String, dynamic>>[]]
+          : await Future.wait([
+              _client
+                  .from('documents')
+                  .select('id')
+                  .inFilter('jamaah_id', jamaahIds)
+                  .eq('status', 'Menunggu Verifikasi'),
+              _client
+                  .from('payments')
+                  .select('id')
+                  .inFilter('jamaah_id', jamaahIds)
+                  .eq('status', 'pending')
+                  .eq('payment_method', 'transfer'),
+            ]);
+      return {
+        'summary': {
+          'travel': travel,
+          'jamaah': jamaahIds.length,
+          'packages': (tenantRows[1] as List).length,
+          'documents': (reviewCounts[0] as List).length,
+          'payments': (reviewCounts[1] as List).length,
+        },
+        'items': const [],
+      };
+    }
+
+    final results = await Future.wait([
+      _client.from('travels').select('id, verification_status'),
+      _client.from('profiles').select('id'),
+      _client.from('packages').select('id'),
+    ]);
+    final travels = _rows(results[0]);
+    return {
+      'summary': {
+        'travels': travels.length,
+        'pending': travels
+            .where((row) => row['verification_status'] == 'pending')
+            .length,
+        'verified': travels
+            .where((row) => row['verification_status'] == 'verified')
+            .length,
+        'users': (results[1] as List).length,
+        'packages': (results[2] as List).length,
+      },
+      'items': const [],
+    };
+  }
+
+  Future<Map<String, dynamic>> _loadProfile(
+    String role,
+    String profileId,
+  ) async {
+    final profile = await _client
+        .from('profiles')
+        .select('id, full_name, role, phone, created_at')
+        .eq('id', profileId)
+        .single();
+    final items = <Map<String, dynamic>>[];
+    if (role == 'jamaah') {
+      final jamaah = await jamaahForProfile(profileId);
+      if (jamaah != null) items.add(jamaah);
+    } else if (role == 'travel') {
+      final travel = await travelForOwner(profileId);
+      if (travel != null) items.add(travel);
+    }
+    return {'summary': Map<String, dynamic>.from(profile), 'items': items};
+  }
+
+  Future<Map<String, dynamic>> _loadJamaahList(String profileId) async {
+    final travel = await travelForOwner(profileId);
+    if (travel == null) {
+      return {
+        'summary': const {},
+        'items': const [],
+        'notice': 'Profil Travel belum tersedia.',
+      };
+    }
+    final data = await _client
+        .from('jamaah')
+        .select(
+          'id, profile_id, phone, status, package_id, profiles:profile_id(full_name), packages:package_id(name, departure_date, return_date)',
+        )
+        .eq('travel_id', travel['id'] as String)
+        .order('created_at', ascending: false);
+    return {'summary': const {}, 'items': _rows(data)};
+  }
+
+  Future<Map<String, dynamic>> _loadPackages(
+    String role,
+    String profileId,
+  ) async {
+    if (_client.auth.currentUser == null) {
+      throw StateError('Sesi Supabase berakhir. Silakan masuk kembali.');
+    }
+    if (role == 'jamaah') {
+      final jamaah = await jamaahForProfile(profileId);
+      final package = Map<String, dynamic>.from(
+        jamaah?['packages'] as Map? ?? const {},
+      );
+      return {
+        'summary': const {},
+        'items': package.isEmpty ? const [] : [package],
+        'notice': package.isEmpty ? 'Paket perjalanan belum dipilih.' : null,
+      };
+    }
+    final travel = await travelForOwner(profileId);
+    if (travel == null) {
+      return {
+        'summary': const {},
+        'items': const [],
+        'notice': 'Profil Travel belum tersedia.',
+      };
+    }
+    final data = await _client
+        .from('packages')
+        .select(
+          'id, name, type, price, quota, departure_date, return_date, duration, is_published',
+        )
+        .eq('travel_id', travel['id'] as String)
+        .order('departure_date');
+    return {'summary': const {}, 'items': _rows(data)};
+  }
+
+  Future<Map<String, dynamic>> _loadDocuments(
+    String role,
+    String profileId,
+  ) async {
+    String? jamaahId;
+    if (role == 'jamaah') {
+      final jamaah = await jamaahForProfile(profileId);
+      jamaahId = jamaah?['id'] as String?;
+    }
+    if (role == 'jamaah' && jamaahId == null) {
+      return {
+        'summary': const {},
+        'items': const [],
+        'notice':
+            'Data jamaah belum tersedia; dokumen belum dapat ditampilkan.',
+      };
+    }
+
+    List<String>? travelJamaahIds;
+    if (role == 'travel') {
+      final travel = await travelForOwner(profileId);
+      if (travel == null) {
+        return {
+          'summary': const {},
+          'items': const [],
+          'notice': 'Profil Travel belum tersedia.',
+        };
+      }
+      travelJamaahIds = await _jamaahIdsForTravel(travel['id'] as String);
+      if (travelJamaahIds.isEmpty) {
+        return {'summary': const {}, 'items': const []};
+      }
+    }
+
+    dynamic query = _client
+        .from('documents')
+        .select(
+          role == 'travel'
+              ? '*, jamaah:jamaah_id(id, profile_id, travel_id, profiles:profile_id(full_name))'
+              : '*',
+        );
+    if (role == 'jamaah') {
+      query = query.eq('jamaah_id', jamaahId!);
+    } else {
+      query = query
+          .inFilter('jamaah_id', travelJamaahIds!)
+          .eq('status', 'Menunggu Verifikasi');
+    }
+    final docs = _rows(await query.order('updated_at', ascending: false));
+    if (role == 'jamaah') {
+      final byType = {
+        for (final doc in docs) doc['document_type'] as String: doc,
+      };
+      return {
+        'summary': const {},
+        'items': InputValidation.requiredDocuments.map((type) {
+          return byType[type] ??
+              {
+                'document_type': type,
+                'status': 'Belum Ada',
+                'jamaah_id': jamaahId,
+              };
+        }).toList(),
+      };
+    }
+    return {'summary': const {}, 'items': docs};
+  }
+
+  Future<List<Map<String, dynamic>>> _documentsForJamaah(
+    String jamaahId,
+  ) async {
+    final data = await _client
+        .from('documents')
+        .select('document_type, status, notes')
+        .eq('jamaah_id', jamaahId);
+    return _rows(data);
+  }
+
+  Future<Map<String, dynamic>> _loadPayments(
+    String role,
+    String profileId,
+  ) async {
+    if (role == 'jamaah') {
+      final jamaah = await jamaahForProfile(profileId);
+      final jamaahId = jamaah?['id'] as String?;
+      if (jamaahId == null) {
+        return {
+          'summary': const {},
+          'items': const [],
+          'notice': 'Data jamaah belum tersedia.',
+        };
+      }
+      final values = await Future.wait([
+        _client
+            .from('v_jamaah_billing_summary')
+            .select('*')
+            .eq('jamaah_id', jamaahId)
+            .maybeSingle(),
+        _client
+            .from('payments')
+            .select(
+              'id, amount, payment_type, payment_method, payment_date, status, rejection_reason, admin_notes',
+            )
+            .eq('jamaah_id', jamaahId)
+            .order('payment_date', ascending: false),
+        _client
+            .from('v_installment_terms_summary')
+            .select('*')
+            .eq('jamaah_id', jamaahId)
+            .order('term_number'),
+      ]);
+      return {
+        'summary': values[0] == null
+            ? <String, dynamic>{}
+            : Map<String, dynamic>.from(values[0] as Map),
+        'items': _rows(values[1]),
+        'terms': _rows(values[2]),
+      };
+    }
+    if (role == 'travel') {
+      final travel = await travelForOwner(profileId);
+      if (travel == null) {
+        return {
+          'summary': const {},
+          'items': const [],
+          'notice': 'Profil Travel belum tersedia.',
+        };
+      }
+      final jamaahIds = await _jamaahIdsForTravel(travel['id'] as String);
+      if (jamaahIds.isEmpty) {
+        return {'summary': const {}, 'items': const [], 'terms': const []};
+      }
+      final values = await Future.wait([
+        _client
+            .from('payments')
+            .select(
+              '*, jamaah(id, travel_id, profile_id, profiles:profile_id(full_name), packages:package_id(name))',
+            )
+            .inFilter('jamaah_id', jamaahIds)
+            .eq('status', 'pending')
+            .eq('payment_method', 'transfer')
+            .order('payment_date', ascending: false),
+        _client
+            .from('v_installment_terms_summary')
+            .select(
+              'term_id, jamaah_id, title, amount, due_date, verified_amount, pending_amount, remaining_amount, status',
+            )
+            .inFilter('jamaah_id', jamaahIds)
+            .order('due_date'),
+      ]);
+      return {
+        'summary': const {},
+        'items': _rows(values[0]),
+        'terms': _rows(values[1]),
+      };
+    }
+    return {
+      'summary': const {},
+      'items': const [],
+      'notice': 'Ringkasan pembayaran tidak tersedia untuk role ini.',
+    };
+  }
+
+  Future<Map<String, dynamic>> _loadSchedules(
+    String role,
+    String profileId,
+  ) async {
+    if (role == 'jamaah') {
+      final jamaah = await jamaahForProfile(profileId);
+      return {
+        'summary': const {},
+        'items': await _schedulesForPackage(jamaah?['package_id'] as String?),
+      };
+    }
+    if (role != 'travel') {
+      return {
+        'summary': const {},
+        'items': const [],
+        'notice': 'Jadwal tidak tersedia untuk role ini.',
+      };
+    }
+    final travel = await travelForOwner(profileId);
+    if (travel == null) {
+      return {
+        'summary': const {},
+        'items': const [],
+        'notice': 'Profil Travel belum tersedia.',
+      };
+    }
+    final packages = await _client
+        .from('packages')
+        .select('id, name')
+        .eq('travel_id', travel['id'] as String);
+    final packageRows = _rows(packages);
+    if (packageRows.isEmpty) return {'summary': const {}, 'items': const []};
+    final data = await _client
+        .from('schedules')
+        .select('*, packages:package_id(name, travel_id)')
+        .inFilter('package_id', packageRows.map((row) => row['id']).toList())
+        .order('date')
+        .order('time');
+    return {'summary': const {}, 'items': _rows(data)};
+  }
+
+  Future<List<Map<String, dynamic>>> _schedulesForPackage(
+    String? packageId,
+  ) async {
+    if (packageId == null) return const [];
+    final data = await _client
+        .from('schedules')
+        .select('*, packages:package_id(name)')
+        .eq('package_id', packageId)
+        .order('date')
+        .order('time');
+    return _rows(data);
+  }
+
+  Future<Map<String, dynamic>> _loadNotifications(String profileId) async {
+    final data = await _client
+        .from('notifications')
+        .select('id, type, title, message, is_read, created_at')
+        .eq('profile_id', profileId)
+        .order('created_at', ascending: false);
+    return {'summary': const {}, 'items': _rows(data)};
+  }
+
+  Future<List<String>> _jamaahIdsForTravel(String travelId) async {
+    final data = await _client
+        .from('jamaah')
+        .select('id')
+        .eq('travel_id', travelId);
+    return _rows(data).map((row) => row['id'] as String).toList();
+  }
+
+  Future<Map<String, dynamic>> _loadTravels() async {
+    final data = await _client
+        .from('travels')
+        .select(
+          'id, name, slug, verification_status, address, phone, email, owner_profile_id, created_at',
+        )
+        .order('created_at', ascending: false);
+    return {'summary': const {}, 'items': _rows(data)};
+  }
+
+  Future<Map<String, dynamic>> loadTravelOperationalSummary(
+    String travelId,
+  ) async {
+    final travel = await _client
+        .from('travels')
+        .select('id, name, verification_status')
+        .eq('id', travelId)
+        .single();
+    final packageRows = await _client
+        .from('packages')
+        .select('id')
+        .eq('travel_id', travelId);
+    final jamaahRows = await _client
+        .from('jamaah')
+        .select('id')
+        .eq('travel_id', travelId);
+    final jamaahIds = _rows(jamaahRows).map((row) => row['id']).toList();
+    var pendingDocuments = 0;
+    var pendingPayments = 0;
+    if (jamaahIds.isNotEmpty) {
+      final pendingResults = await Future.wait([
+        _client
+            .from('documents')
+            .select('id')
+            .inFilter('jamaah_id', jamaahIds)
+            .eq('status', 'Menunggu Verifikasi'),
+        _client
+            .from('payments')
+            .select('id')
+            .inFilter('jamaah_id', jamaahIds)
+            .eq('status', 'pending')
+            .eq('payment_method', 'transfer'),
+      ]);
+      pendingDocuments = (pendingResults[0] as List).length;
+      pendingPayments = (pendingResults[1] as List).length;
+    }
+    return {
+      'travel': Map<String, dynamic>.from(travel),
+      'packages': (packageRows as List).length,
+      'jamaah': jamaahIds.length,
+      'pending_documents': pendingDocuments,
+      'pending_payments': pendingPayments,
+    };
+  }
+
+  Future<Map<String, dynamic>> _loadUsers() async {
+    final data = await _client
+        .from('profiles')
+        .select('id, full_name, role, phone, created_at')
+        .order('created_at', ascending: false);
+    return {'summary': const {}, 'items': _rows(data)};
+  }
+
+  Future<void> uploadDocument({
+    required String jamaahId,
+    required String documentType,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    if (!InputValidation.requiredDocuments.contains(documentType)) {
+      throw ArgumentError('Jenis dokumen tidak dikenali.');
+    }
+    final extension = fileName.split('.').last.toLowerCase();
+    if (!{'jpg', 'jpeg', 'png', 'pdf'}.contains(extension)) {
+      throw ArgumentError('Dokumen harus berformat JPG, PNG, atau PDF.');
+    }
+    if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+      throw ArgumentError('Ukuran dokumen wajib di bawah 10 MB.');
+    }
+
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      throw StateError('Sesi Supabase berakhir. Silakan masuk kembali.');
+    }
+    final path =
+        '$jamaahId/${userId}_${documentType}_${DateTime.now().millisecondsSinceEpoch}.$extension';
+    await _client.storage
+        .from('documents')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: false,
+            contentType: _contentType(extension),
+          ),
+        );
+
+    try {
+      final existing = await _client
+          .from('documents')
+          .select('id')
+          .eq('jamaah_id', jamaahId)
+          .eq('document_type', documentType)
+          .maybeSingle();
+
+      if (existing == null) {
+        await _client.from('documents').insert({
+          'jamaah_id': jamaahId,
+          'document_type': documentType,
+          'file_path': path,
+          'status': 'Menunggu Verifikasi',
+        });
+      } else {
+        await _client
+            .from('documents')
+            .update({
+              'file_path': path,
+              'status': 'Menunggu Verifikasi',
+              'notes': null,
+              'verified_at': null,
+            })
+            .eq('id', existing['id'] as String)
+            .select('id')
+            .single();
+      }
+    } catch (error) {
+      try {
+        await _client.storage.from('documents').remove([path]);
+      } catch (cleanupError) {
+        throw StateError(
+          'Penyimpanan dokumen gagal ($error) dan berkas sementara tidak dapat dibersihkan ($cleanupError).',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> submitTransfer({
+    required String jamaahId,
+    required num remaining,
+    required num amount,
+    required String paymentType,
+    required String bankName,
+    required String referenceNumber,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final validation = InputValidation.transferAmount('$amount', remaining);
+    if (validation != null) throw ArgumentError(validation);
+    if (paymentType == 'full' && amount != remaining) {
+      throw ArgumentError(
+        'Nominal bayar penuh harus sama dengan sisa tagihan.',
+      );
+    }
+    if (bankName.trim().isEmpty || referenceNumber.trim().isEmpty) {
+      throw ArgumentError('Nama bank dan nomor referensi wajib diisi.');
+    }
+    final extension = fileName.split('.').last.toLowerCase();
+    if (!{'jpg', 'jpeg', 'png', 'pdf'}.contains(extension)) {
+      throw ArgumentError('Bukti pembayaran harus JPG, PNG, atau PDF.');
+    }
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      throw ArgumentError('Ukuran bukti pembayaran maksimal 5 MB.');
+    }
+
+    final path =
+        '$jamaahId/${DateTime.now().millisecondsSinceEpoch}.$extension';
+    await _client.storage
+        .from('payment-proofs')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: false,
+            contentType: _contentType(extension),
+          ),
+        );
+    try {
+      await _client.from('payments').insert({
+        'jamaah_id': jamaahId,
+        'amount': amount,
+        'payment_type': paymentType,
+        'payment_method': 'transfer',
+        'payment_date': DateTime.now().toIso8601String().substring(0, 10),
+        'bank_name': bankName.trim(),
+        'reference_number': referenceNumber.trim(),
+        'proof_file_path': path,
+        'status': 'pending',
+      });
+    } catch (error) {
+      try {
+        await _client.storage.from('payment-proofs').remove([path]);
+      } catch (cleanupError) {
+        throw StateError(
+          'Penyimpanan pembayaran gagal ($error) dan bukti sementara tidak dapat dibersihkan ($cleanupError).',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> verifyDocument({
+    required String documentId,
+    required String status,
+    String notes = '',
+  }) async {
+    if (!{'Lengkap', 'Ditolak'}.contains(status)) {
+      throw ArgumentError('Status verifikasi dokumen tidak valid.');
+    }
+    if (status == 'Ditolak' && InputValidation.rejectionReason(notes) != null) {
+      throw ArgumentError('Alasan penolakan wajib diisi.');
+    }
+    await _client
+        .from('documents')
+        .update({
+          'status': status,
+          'notes': notes.trim().isEmpty ? null : notes.trim(),
+          'verified_at': status == 'Lengkap'
+              ? DateTime.now().toIso8601String()
+              : null,
+        })
+        .eq('id', documentId)
+        .select('id')
+        .single();
+  }
+
+  Future<void> verifyPayment({
+    required String paymentId,
+    required String status,
+    String reason = '',
+  }) async {
+    if (!{'verified', 'rejected'}.contains(status)) {
+      throw ArgumentError('Status pembayaran tidak valid.');
+    }
+    if (status == 'rejected' &&
+        InputValidation.rejectionReason(reason) != null) {
+      throw ArgumentError('Alasan penolakan wajib diisi.');
+    }
+    await _client
+        .from('payments')
+        .update({
+          'status': status,
+          'verified_by': _client.auth.currentUser!.id,
+          'verified_at': DateTime.now().toIso8601String(),
+          'rejection_reason': status == 'rejected' ? reason.trim() : null,
+          'admin_notes': status == 'verified'
+              ? 'Pembayaran diverifikasi melalui aplikasi SAFAR.'
+              : null,
+        })
+        .eq('id', paymentId)
+        .eq('payment_method', 'transfer')
+        .eq('status', 'pending')
+        .select('id')
+        .single();
+  }
+
+  Future<String> createPrivateFileUrl(String bucket, String path) async {
+    if (!{'documents', 'payment-proofs', 'travel-assets'}.contains(bucket) ||
+        path.trim().isEmpty ||
+        path.contains('..')) {
+      throw ArgumentError('Berkas privat tidak valid.');
+    }
+    final response = await _client.storage
+        .from(bucket)
+        .createSignedUrl(path, 300);
+    return response;
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    final marked = await _client.rpc(
+      'mark_notification_as_read',
+      params: {'target_notification_id': notificationId},
+    );
+    if (marked != true) {
+      throw StateError('Notifikasi tidak ditemukan atau sudah dibaca.');
+    }
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _client.rpc('mark_all_notifications_as_read');
+  }
+
+  static List<Map<String, dynamic>> _rows(dynamic data) => (data as List)
+      .map((row) => Map<String, dynamic>.from(row as Map))
+      .toList();
+
+  static String _contentType(String extension) => switch (extension) {
+    'pdf' => 'application/pdf',
+    'png' => 'image/png',
+    'jpg' || 'jpeg' => 'image/jpeg',
+    _ => 'application/octet-stream',
+  };
+}

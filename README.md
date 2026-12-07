@@ -5,9 +5,10 @@
 - **Repository GitHub**: https://github.com/hahuka123/Prototype-manajemen-haji-umroh.git
 - **Deployment Web**: https://prototype-projek.vercel.app
 - **Teknologi Utama**: React `19.2`, Vite `8.3`, JavaScript (ESModules), Vanilla CSS, Supabase (PostgreSQL, Authentication, Storage, Row Level Security, RPC), Vercel, dan Python (`ml/` pipeline Machine Learning).
+- **Aplikasi Android**: Flutter di direktori [`mobile/`](./mobile/), sebagai aplikasi pelengkap yang memakai proyek Supabase SAFAR yang sama.
 
 > [!NOTE]
-> Aplikasi mobile (Flutter) belum tersedia di dalam repository ini. Saat ini pengembangan difokuskan pada aplikasi web dan skema backend multi-tenant Supabase.
+> Aplikasi Android Flutter tersedia pada [`mobile/`](./mobile/). Integrasi Supabase Remote tetap memerlukan verifikasi staging tersendiri; lihat [panduan mobile](./mobile/README.md).
 
 ---
 
@@ -168,6 +169,7 @@ Prototype-manajemen-haji-umroh/
 │   ├── run_pipeline.py
 │   └── train.py
 ├── public/                         # Aset statis publik
+├── mobile/                         # Aplikasi Android Flutter
 ├── src/
 │   ├── components/                 # Layout, Navbar, Sidebar, ProtectedRoute, Modal, NotificationBell, Badges
 │   ├── hooks/                      # useAuth.jsx (autentikasi 3 role & konteks Travel)
