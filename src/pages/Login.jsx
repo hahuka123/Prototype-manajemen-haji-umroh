@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Lock, Mail, ShieldCheck, UserCheck, AlertCircle, Loader2 } from 'lucide-react';
+import { getProfileRecoveryState } from '../hooks/authProfileResolver';
+import { Lock, Mail, ShieldCheck, UserCheck, AlertCircle, Loader2, RefreshCw, LogOut } from 'lucide-react';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -9,11 +10,23 @@ export default function Login() {
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { login, demoLogin, isConfigured, isDemoAllowed, user, role, loading } = useAuth();
+  const {
+    login,
+    demoLogin,
+    isDemoAllowed,
+    user,
+    role,
+    loading,
+    profileError,
+    profileStatus,
+    refreshProfile,
+    logout
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const from = location.state?.from?.pathname;
+  const profileRecovery = getProfileRecoveryState({ user, role, profileStatus, profileError });
 
   function getDestinationByRole(userRole, fromPath) {
     if (userRole === 'platform_admin') {
@@ -74,6 +87,15 @@ export default function Login() {
       setErrorMsg(err.message || 'Email atau kata sandi tidak valid. Silakan coba lagi.');
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleProfileRetry() {
+    setErrorMsg('');
+    try {
+      await refreshProfile();
+    } catch (err) {
+      setErrorMsg(err.message || 'Gagal memuat ulang profil akun.');
     }
   }
 
@@ -145,7 +167,62 @@ export default function Login() {
           </p>
         </div>
 
-        {errorMsg && (
+        {profileRecovery && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              padding: '16px',
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              borderRadius: 'var(--radius-md)',
+              color: '#b91c1c',
+              marginBottom: '20px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <strong>{profileRecovery.title}</strong>
+                <p style={{ fontSize: '0.85rem', marginTop: '6px', lineHeight: 1.45 }}>
+                  {errorMsg || profileRecovery.message}
+                </p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
+              <button
+                type="button"
+                onClick={handleProfileRetry}
+                className="btn btn-primary"
+                disabled={profileRecovery.isLoading}
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+              >
+                {profileRecovery.isLoading ? (
+                  <>
+                    <Loader2 size={16} className="spin-icon" style={{ animation: 'spin 1s linear infinite' }} />
+                    <span>Memeriksa profil...</span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw size={16} />
+                    <span>Coba lagi</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={logout}
+                className="btn btn-secondary"
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+              >
+                <LogOut size={16} />
+                <span>Keluar akun</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!profileRecovery && errorMsg && (
           <div style={{
             display: 'flex',
             alignItems: 'flex-start',

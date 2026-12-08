@@ -1,12 +1,16 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, isConfigured } from '../services/supabase';
+import {
+  createAuthRequestTracker,
+  PROFILE_STATUS,
+  resolveAuthProfile,
+  VALID_ROLES
+} from './authProfileResolver';
 
 const AuthContext = createContext(null);
 
 // Konfigurasi apakah mode demo diizinkan (default: false untuk keamanan data produksi; aktif hanya jika VITE_ALLOW_DEMO_MODE='true')
 const isDemoAllowed = import.meta.env.VITE_ALLOW_DEMO_MODE === 'true';
-
-const VALID_ROLES = ['platform_admin', 'travel', 'jamaah'];
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -14,7 +18,11 @@ export function AuthProvider({ children }) {
   const [travelProfile, setTravelProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState(null);
+  const [profileStatus, setProfileStatus] = useState(PROFILE_STATUS.LOADING);
   const [isDemo, setIsDemo] = useState(false);
+  const requestTrackerRef = useRef(createAuthRequestTracker());
+  const inflightProfileRequestsRef = useRef(new Map());
+  const passwordLoginInProgressRef = useRef(false);
 
   // Ambil profil detail resmi dari tabel public.profiles berdasarkan user ID Supabase Auth
   const fetchUserProfile = useCallback(async (userId) => {
@@ -22,78 +30,68 @@ export function AuthProvider({ children }) {
       setProfile(null);
       setTravelProfile(null);
       setProfileError(null);
-      return { profile: null, travelProfile: null, error: null };
+      setProfileStatus(PROFILE_STATUS.IDLE);
+      return { profile: null, travelProfile: null, error: null, status: PROFILE_STATUS.IDLE };
     }
 
-    if (!isConfigured) {
-      const err = new Error('Supabase client belum dikonfigurasi di .env');
-      setProfileError(err.message);
-      return { profile: null, travelProfile: null, error: err, isQueryError: true };
+    const tracker = requestTrackerRef.current;
+    const inflight = inflightProfileRequestsRef.current;
+    const pending = inflight.get(userId);
+    if (pending && tracker.isCurrentRequest(pending.request)) {
+      return pending.promise;
     }
 
+    const request = tracker.beginRequest(userId);
+    setProfileStatus(PROFILE_STATUS.LOADING);
+    setProfileError(null);
+
+    const promise = (async () => {
+      const result = await resolveAuthProfile(isConfigured ? supabase : null, userId);
+      if (!tracker.isCurrentRequest(request)) {
+        return { ...result, isStale: true };
+      }
+
+      setProfile(result.profile);
+      setTravelProfile(result.travelProfile);
+      setProfileError(result.error?.message || null);
+      setProfileStatus(result.status);
+      setLoading(false);
+      return result;
+    })();
+
+    inflight.set(userId, { request, promise });
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle();
-
-      if (error) {
-        console.error('[useAuth] Error fetching profile:', error.message);
-        setProfile(null);
-        setTravelProfile(null);
-        const errMsg = `Gagal memuat data profil dari database: ${error.message}`;
-        setProfileError(errMsg);
-        return { profile: null, travelProfile: null, error: new Error(errMsg), isQueryError: true };
+      return await promise;
+    } finally {
+      if (inflight.get(userId)?.promise === promise) {
+        inflight.delete(userId);
       }
+    }
+  }, []);
 
-      if (!data) {
-        console.warn(`[useAuth] Profil dengan ID ${userId} tidak ditemukan di tabel profiles.`);
-        setProfile(null);
-        setTravelProfile(null);
-        const errMsg = 'Profil akun belum terhubung di database (tabel profiles). Hubungi administrator untuk memastikan profil akun Anda telah dibuat.';
-        setProfileError(errMsg);
-        return { profile: null, travelProfile: null, error: new Error(errMsg), isNotFound: true };
-      }
+  const clearAuthState = useCallback(() => {
+    requestTrackerRef.current.clear();
+    setUser(null);
+    setProfile(null);
+    setTravelProfile(null);
+    setIsDemo(false);
+    setProfileError(null);
+    setProfileStatus(PROFILE_STATUS.IDLE);
+    setLoading(false);
+  }, []);
 
-      // Validasi role resmi SAFAR: 'platform_admin', 'travel', dan 'jamaah'
-      if (!VALID_ROLES.includes(data.role)) {
-        console.warn(`[useAuth] Role pengguna tidak valid: "${data.role}"`);
-        setProfile(null);
-        setTravelProfile(null);
-        const errMsg = `Role akun "${data.role || 'kosong'}" tidak dikenali oleh sistem SAFAR. Hanya role "platform_admin", "travel", dan "jamaah" yang diizinkan.`;
-        setProfileError(errMsg);
-        return { profile: null, travelProfile: null, error: new Error(errMsg), isInvalidRole: true };
-      }
-
-      // Untuk role 'travel', muat data Travel yang dimiliki oleh owner_profile_id
-      let loadedTravel = null;
-      if (data.role === 'travel') {
-        const { data: travelData, error: travelErr } = await supabase
-          .from('travels')
-          .select('*')
-          .eq('owner_profile_id', userId)
-          .maybeSingle();
-
-        if (travelErr) {
-          console.warn('[useAuth] Gagal memuat profil Travel:', travelErr.message);
-        } else {
-          loadedTravel = travelData || null;
-        }
-      }
-
-      setProfile(data);
-      setTravelProfile(loadedTravel);
-      setProfileError(null);
-      return { profile: data, travelProfile: loadedTravel, error: null };
-    } catch (err) {
-      console.error('[useAuth] Exception fetchUserProfile:', err);
+  const activateAuthUser = useCallback((authUser) => {
+    const changed = requestTrackerRef.current.setUser(authUser.id);
+    setUser(authUser);
+    setIsDemo(false);
+    if (changed) {
       setProfile(null);
       setTravelProfile(null);
-      const errMsg = err.message || 'Terjadi kesalahan jaringan saat memeriksa profil pengguna.';
-      setProfileError(errMsg);
-      return { profile: null, travelProfile: null, error: err, isQueryError: true };
+      setProfileError(null);
+      setProfileStatus(PROFILE_STATUS.LOADING);
+      setLoading(true);
     }
+    return changed;
   }, []);
 
   // Inisialisasi sesi saat aplikasi dimuat atau di-refresh
@@ -108,15 +106,18 @@ export function AuthProvider({ children }) {
           const parsed = JSON.parse(savedDemo);
           if (parsed?.user && parsed?.profile) {
             if (mounted) {
+              requestTrackerRef.current.setUser(parsed.user.id);
               setUser(parsed.user);
               setProfile(parsed.profile);
+              setTravelProfile(null);
               setIsDemo(true);
               setProfileError(null);
+              setProfileStatus(PROFILE_STATUS.READY);
               setLoading(false);
             }
             return;
           }
-        } catch (e) {
+        } catch {
           localStorage.removeItem('demo_auth_user');
         }
       } else if (savedDemo && !isDemoAllowed) {
@@ -126,34 +127,36 @@ export function AuthProvider({ children }) {
       // 2. Jika Supabase belum dikonfigurasi
       if (!isConfigured) {
         if (mounted) {
-          setUser(null);
-          setProfile(null);
-          setIsDemo(false);
-          setLoading(false);
+          clearAuthState();
         }
         return;
       }
 
       // 3. Ambil sesi Supabase Auth yang aktif (menjaga sesi valid saat refresh)
+      const sessionVersion = requestTrackerRef.current.snapshotSession();
       try {
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) {
           console.error('[useAuth] getSession error:', sessionError.message);
         }
 
-        if (session?.user && mounted) {
-          setUser(session.user);
-          setIsDemo(false);
+        if (!mounted || !requestTrackerRef.current.isSessionCurrent(sessionVersion)) {
+          return;
+        }
+
+        if (session?.user) {
+          activateAuthUser(session.user);
           await fetchUserProfile(session.user.id);
-        } else if (mounted) {
-          setUser(null);
-          setProfile(null);
-          setIsDemo(false);
+        } else {
+          clearAuthState();
         }
       } catch (err) {
         console.error('[useAuth] initAuth error:', err);
+        if (mounted && requestTrackerRef.current.isSessionCurrent(sessionVersion)) {
+          clearAuthState();
+        }
       } finally {
-        if (mounted) {
+        if (mounted && requestTrackerRef.current.isSessionCurrent(sessionVersion)) {
           setLoading(false);
         }
       }
@@ -164,7 +167,7 @@ export function AuthProvider({ children }) {
     // 4. Pasang listener perubahan autentikasi Supabase
     if (isConfigured) {
       const { data: { subscription } } = supabase.auth.onAuthStateChange(
-        async (event, session) => {
+        (event, session) => {
           if (!mounted) return;
 
           // Jika sedang dalam Demo Mode, abaikan event auth Supabase
@@ -173,29 +176,27 @@ export function AuthProvider({ children }) {
           }
 
           if (event === 'SIGNED_OUT') {
-            setUser(null);
-            setProfile(null);
-            setTravelProfile(null);
-            setIsDemo(false);
-            setProfileError(null);
-            setLoading(false);
+            clearAuthState();
             return;
           }
 
           if (session?.user) {
-            setUser(session.user);
-            setIsDemo(false);
-            // Jika bukan INITIAL_SESSION (yang sudah diproses oleh getSession di initAuth), muat ulang profil
-            if (event !== 'INITIAL_SESSION') {
-              await fetchUserProfile(session.user.id);
+            const changed = activateAuthUser(session.user);
+            if (event === 'INITIAL_SESSION' && !changed) {
+              return;
             }
+            if (event === 'SIGNED_IN' && passwordLoginInProgressRef.current) {
+              return;
+            }
+            const userId = session.user.id;
+            setTimeout(() => {
+              if (mounted && requestTrackerRef.current.isActiveUser(userId)) {
+                fetchUserProfile(userId);
+              }
+            }, 0);
           } else {
-            setUser(null);
-            setProfile(null);
-            setIsDemo(false);
-            setProfileError(null);
+            clearAuthState();
           }
-          setLoading(false);
         }
       );
 
@@ -208,7 +209,7 @@ export function AuthProvider({ children }) {
         mounted = false;
       };
     }
-  }, [fetchUserProfile]);
+  }, [activateAuthUser, clearAuthState, fetchUserProfile]);
 
   // Login riil via Supabase Auth
   async function login(email, password) {
@@ -225,13 +226,24 @@ export function AuthProvider({ children }) {
     }
 
     // Bersihkan sesi demo jika pengguna beralih ke login riil
-    localStorage.removeItem('demo_auth_user');
-    setIsDemo(false);
+    if (localStorage.getItem('demo_auth_user')) {
+      localStorage.removeItem('demo_auth_user');
+      clearAuthState();
+    } else {
+      setIsDemo(false);
+    }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: cleanEmail,
-      password,
-    });
+    let signInResult;
+    passwordLoginInProgressRef.current = true;
+    try {
+      signInResult = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+    } finally {
+      passwordLoginInProgressRef.current = false;
+    }
+    const { data, error } = signInResult;
 
     if (error) {
       if (error.message.includes('Invalid login credentials')) {
@@ -246,40 +258,20 @@ export function AuthProvider({ children }) {
       throw new Error('Gagal mendapatkan sesi pengguna dari Supabase.');
     }
 
-    // Ambil dan validasi profil resmi dari tabel profiles
-    const { profile: userProfile, travelProfile: userTravelProfile, error: profileErr } = await fetchUserProfile(data.user.id);
-    
-    // Tangani kegagalan mengambil profil dengan aman tanpa menganggap sebagai Jamaah otomatis:
-    // Jika profil tidak ditemukan, error query, atau role tidak sah, batalkan sesi Supabase agar tidak meninggalkan sesi aktif yang invalid
-    if (profileErr || !userProfile || !VALID_ROLES.includes(userProfile.role)) {
-      try {
-        await supabase.auth.signOut();
-      } catch (signOutErr) {
-        console.warn('[useAuth] Error signOut saat verifikasi profil gagal:', signOutErr);
-      }
-      setUser(null);
-      setProfile(null);
-      setTravelProfile(null);
-
-      if (profileErr) {
-        throw profileErr;
-      }
-      if (!userProfile) {
-        throw new Error('Autentikasi berhasil, namun profil akun Anda belum terhubung di tabel profiles database.');
-      }
-      throw new Error(`Role akun "${userProfile.role || 'kosong'}" tidak sah. Hanya role "platform_admin", "travel", dan "jamaah" yang diizinkan.`);
+    activateAuthUser(data.user);
+    const profileResult = await fetchUserProfile(data.user.id);
+    if (profileResult.isStale) {
+      throw new Error('Sesi pengguna berubah saat profil sedang diverifikasi. Silakan coba kembali.');
     }
-
-    setUser(data.user);
-    setProfile(userProfile);
-    setTravelProfile(userTravelProfile || null);
-    setProfileError(null);
+    if (profileResult.status !== PROFILE_STATUS.READY) {
+      throw profileResult.error || new Error('Profil akun belum dapat diverifikasi.');
+    }
 
     return {
       user: data.user,
-      profile: userProfile,
-      travelProfile: userTravelProfile || null,
-      role: userProfile.role
+      profile: profileResult.profile,
+      travelProfile: profileResult.travelProfile || null,
+      role: profileResult.profile.role
     };
   }
 
@@ -290,8 +282,12 @@ export function AuthProvider({ children }) {
     }
 
     const cleanEmail = (email || '').trim().toLowerCase();
-    localStorage.removeItem('demo_auth_user');
-    setIsDemo(false);
+    if (localStorage.getItem('demo_auth_user')) {
+      localStorage.removeItem('demo_auth_user');
+      clearAuthState();
+    } else {
+      setIsDemo(false);
+    }
 
     // Pendaftaran publik selalu menetapkan role: 'jamaah'
     const { data, error } = await supabase.auth.signUp({
@@ -338,18 +334,21 @@ export function AuthProvider({ children }) {
       phone: normalizedRole === 'jamaah' ? '081234567890' : '08119876543'
     };
 
+    requestTrackerRef.current.setUser(mockUser.id);
     localStorage.setItem('demo_auth_user', JSON.stringify({ user: mockUser, profile: mockProfile }));
     setUser(mockUser);
     setProfile(mockProfile);
     setTravelProfile(normalizedRole === 'travel' ? { id: 'demo-travel-1', name: 'SAFAR Travel Demo', verification_status: 'verified' } : null);
     setIsDemo(true);
     setProfileError(null);
+    setProfileStatus(PROFILE_STATUS.READY);
+    setLoading(false);
   }
 
   // Logout resmi
   async function logout() {
     localStorage.removeItem('demo_auth_user');
-    setIsDemo(false);
+    clearAuthState();
     if (isConfigured) {
       try {
         await supabase.auth.signOut();
@@ -357,10 +356,6 @@ export function AuthProvider({ children }) {
         console.warn('Sign out error:', e);
       }
     }
-    setUser(null);
-    setProfile(null);
-    setTravelProfile(null);
-    setProfileError(null);
   }
 
   // Role resmi HANYA diambil dari profile.role yang sah ('platform_admin', 'travel', atau 'jamaah')
@@ -377,6 +372,7 @@ export function AuthProvider({ children }) {
     isJamaah: validRole === 'jamaah',
     loading,
     profileError,
+    profileStatus,
     isDemo,
     isDemoAllowed,
     login,

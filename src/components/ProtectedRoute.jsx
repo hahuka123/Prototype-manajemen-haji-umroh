@@ -1,11 +1,13 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { AlertCircle, LogOut, ShieldAlert, RefreshCw } from 'lucide-react';
+import { getProfileRecoveryState, PROFILE_STATUS } from '../hooks/authProfileResolver';
+import { LogOut, ShieldAlert, RefreshCw, Loader2 } from 'lucide-react';
 
 export default function ProtectedRoute({ children, allowedRoles }) {
-  const { user, profile, role, loading, profileError, logout, refreshProfile } = useAuth();
+  const { user, profile, role, loading, profileError, profileStatus, logout, refreshProfile } = useAuth();
   const location = useLocation();
+  const profileRecovery = getProfileRecoveryState({ user, role, profileStatus, profileError });
 
   // 1. Tampilkan loading spinner saat memverifikasi sesi dan profil
   if (loading) {
@@ -66,10 +68,10 @@ export default function ProtectedRoute({ children, allowedRoles }) {
         }}>
           <ShieldAlert size={48} style={{ color: '#ef4444', margin: '0 auto 16px' }} />
           <h2 style={{ fontSize: '1.35rem', color: 'var(--text-main)', marginBottom: '8px' }}>
-            Akses Ditolak: Profil Belum Terhubung
+            {profileRecovery?.title || 'Akses Ditolak: Profil Belum Terhubung'}
           </h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '20px', lineHeight: 1.5 }}>
-            {profileError || 'Akun Anda berhasil terautentikasi, namun belum memiliki profil dengan role resmi SAFAR (Platform Admin / Travel / Jamaah) di tabel profiles database.'}
+            {profileRecovery?.message || 'Akun Anda berhasil terautentikasi, namun belum memiliki profil dengan role resmi SAFAR (Platform Admin / Travel / Jamaah) di tabel profiles database.'}
           </p>
 
           <div style={{
@@ -92,10 +94,13 @@ export default function ProtectedRoute({ children, allowedRoles }) {
             <button
               onClick={() => refreshProfile()}
               className="btn btn-primary"
+              disabled={profileStatus === PROFILE_STATUS.LOADING}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
-              <RefreshCw size={16} />
-              <span>Coba Lagi</span>
+              {profileStatus === PROFILE_STATUS.LOADING
+                ? <Loader2 size={16} className="spin-icon" style={{ animation: 'spin 1s linear infinite' }} />
+                : <RefreshCw size={16} />}
+              <span>{profileStatus === PROFILE_STATUS.LOADING ? 'Memeriksa profil...' : 'Coba Lagi'}</span>
             </button>
             <button
               onClick={logout}
