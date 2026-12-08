@@ -220,7 +220,7 @@ Proyek ini memiliki modul **Machine Learning** (berbeda dengan AI API generatif 
 
 ## Keamanan
 
-1. **Supabase Authentication**: Sesi pengguna dikelola oleh Supabase Auth; validasi role dilakukan terhadap tabel `public.profiles` dan dilindungi trigger `protect_profile_role_update()`.
+1. **Supabase Authentication**: Sesi pengguna dikelola oleh Supabase Auth; validasi role dilakukan terhadap tabel `public.profiles` dan dilindungi trigger `prevent_profile_role_escalation()`.
 2. **Role-Based Access Control (RBAC)**: Proteksi rute di frontend (`ProtectedRoute.jsx`) dilengkapi dengan penegakan utama di database PostgreSQL melalui fungsi `is_platform_admin()` dan `is_travel_owner(UUID)`.
 3. **Row Level Security (RLS) & Isolasi Tenant**: Seluruh tabel internal mengaktifkan RLS; data `packages`, `schedules`, `jamaah`, `documents`, `payments`, `installment_terms`, dan `ml_predictions` dipisahkan per `travel_id`.
 4. **Private Storage & Signed URL**: Bucket `documents`, `payment-proofs`, dan `travel-assets` bersifat privat (`public = false`) dan hanya diakses menggunakan Signed URL berbatas waktu (300 detik) sesuai kepemilikan relasional.

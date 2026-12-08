@@ -35,13 +35,19 @@ LEFT JOIN pg_catalog.pg_trigger AS tr
     ON tr.tgrelid = c.oid
    AND NOT tr.tgisinternal
    AND (
-       tr.tgname = 'trg_protect_profile_role_update'
+       tr.tgname IN (
+           'trg_profiles_prevent_role_escalation',
+           'trg_protect_profile_role_update'
+       )
        OR tr.tgfoid IN (
            SELECT fp.oid
            FROM pg_catalog.pg_proc AS fp
            JOIN pg_catalog.pg_namespace AS fn ON fn.oid = fp.pronamespace
            WHERE fn.nspname = 'public'
-             AND fp.proname = 'protect_profile_role_update'
+             AND fp.proname IN (
+                 'prevent_profile_role_escalation',
+                 'protect_profile_role_update'
+             )
        )
    )
 LEFT JOIN pg_catalog.pg_proc AS p ON p.oid = tr.tgfoid
@@ -49,15 +55,18 @@ LEFT JOIN pg_catalog.pg_namespace AS pn ON pn.oid = p.pronamespace
 ORDER BY tr.tgname;
 
 -- 3. Definisi dan properti fungsi yang relevan.
-WITH expected_functions(function_name, argument_count) AS (
+WITH expected_functions(function_name, argument_count, function_status) AS (
     VALUES
-        ('protect_profile_role_update', 0),
-        ('is_platform_admin', 0),
-        ('provision_travel_role', 1)
+        ('prevent_profile_role_escalation', 0, 'canonical trigger'),
+        ('is_platform_admin', 0, 'authorization helper'),
+        ('admin_grant_travel_role', 1, 'canonical RPC'),
+        ('protect_profile_role_update', 0, 'legacy trigger'),
+        ('provision_travel_role', 1, 'legacy RPC')
 )
 SELECT
     e.function_name AS expected_function,
     e.argument_count AS expected_argument_count,
+    e.function_status,
     p.oid IS NOT NULL AS function_exists,
     CASE
         WHEN p.oid IS NOT NULL THEN
@@ -139,17 +148,20 @@ CROSS JOIN (
 ORDER BY tr.role_name;
 
 -- 6. Hak EXECUTE efektif atas fungsi terkait untuk role yang diminta.
-WITH expected_functions(function_name, argument_count) AS (
+WITH expected_functions(function_name, argument_count, function_status) AS (
     VALUES
-        ('protect_profile_role_update', 0),
-        ('is_platform_admin', 0),
-        ('provision_travel_role', 1)
+        ('prevent_profile_role_escalation', 0, 'canonical trigger'),
+        ('is_platform_admin', 0, 'authorization helper'),
+        ('admin_grant_travel_role', 1, 'canonical RPC'),
+        ('protect_profile_role_update', 0, 'legacy trigger'),
+        ('provision_travel_role', 1, 'legacy RPC')
 ),
 target_roles(role_name) AS (
     VALUES ('anon'), ('authenticated'), ('service_role'), ('postgres')
 )
 SELECT
     e.function_name AS expected_function,
+    e.function_status,
     p.oid IS NOT NULL AS function_exists,
     CASE
         WHEN p.oid IS NOT NULL THEN

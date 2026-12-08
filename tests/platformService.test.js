@@ -18,6 +18,7 @@ function buildMockSupabase({
   updateResult = null,
   queryError = null,
   rpcError = null,
+  rpcData = null,
   signedUrlResult = { data: { signedUrl: 'https://signed.example/legal.pdf' }, error: null }
 } = {}) {
   const calls = {
@@ -33,7 +34,7 @@ function buildMockSupabase({
     rpc: async (fnName, params) => {
       calls.rpcs.push({ fnName, params });
       if (rpcError) return { data: null, error: rpcError };
-      return { data: true, error: null };
+      return { data: rpcData, error: null };
     },
     storage: {
       from: (bucket) => {
@@ -142,15 +143,37 @@ describe('SAFAR Platform Service (Tahap D2)', () => {
     await assert.rejects(() => createPlatformService(pendingClient).suspendTravel(VALID_TRAVEL_ID), /berstatus "verified"/);
   });
 
-  it('7 & 8. Provisioning menggunakan RPC provision_travel_role tanpa update tabel profiles langsung', async () => {
+  it('7 & 8. Promosi Travel memakai RPC admin_grant_travel_role dengan kontrak void', async () => {
     const { client, calls } = buildMockSupabase();
     const svc = createPlatformService(client);
-    const ok = await svc.provisionTravelRole(VALID_PROFILE_ID);
-    assert.equal(ok, true);
+    const result = await svc.provisionTravelRole(VALID_PROFILE_ID);
+    assert.equal(result, undefined);
     assert.equal(calls.rpcs.length, 1);
-    assert.equal(calls.rpcs[0].fnName, 'provision_travel_role');
-    assert.deepEqual(calls.rpcs[0].params, { target_profile_id: VALID_PROFILE_ID });
+    assert.equal(calls.rpcs[0].fnName, 'admin_grant_travel_role');
+    assert.deepEqual(calls.rpcs[0].params, { target_user_id: VALID_PROFILE_ID });
     assert.equal(calls.updates.length, 0);
+  });
+
+  it('menganggap respons void tanpa error sebagai RPC yang selesai', async () => {
+    const { client, calls } = buildMockSupabase({ rpcData: null });
+    const svc = createPlatformService(client);
+
+    const result = await svc.provisionTravelRole(VALID_PROFILE_ID);
+
+    assert.equal(result, undefined);
+    assert.equal(calls.rpcs[0].fnName, 'admin_grant_travel_role');
+  });
+
+  it('meneruskan error RPC admin_grant_travel_role', async () => {
+    const { client } = buildMockSupabase({
+      rpcError: { message: 'permission denied for function admin_grant_travel_role' }
+    });
+    const svc = createPlatformService(client);
+
+    await assert.rejects(
+      () => svc.provisionTravelRole(VALID_PROFILE_ID),
+      /permission denied for function admin_grant_travel_role/
+    );
   });
 
   it('9. Moderasi publikasi paket tidak menyertakan atau mengubah travel_id', async () => {

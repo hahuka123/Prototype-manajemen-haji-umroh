@@ -127,17 +127,18 @@ View adalah hasil kalkulasi, bukan data mandiri. Kontrak kolom, definisi, privil
 
 ### 5.1 Fungsi/RPC yang tampak pada migration
 
-- **Akun dan otorisasi:** `handle_new_user()`, `is_platform_admin()`, `is_travel_owner(uuid)`, `provision_travel_role(uuid)`.
-- **Proteksi/data integrity:** `update_updated_at_column()`, `protect_profile_role_update()`, `protect_travels_verification_update()`, `protect_package_travel_ownership()`, `protect_package_delete()`, `protect_installment_term_delete()`, `sync_jamaah_and_protect_tenant()`, `protect_document_verification_update()`, `validate_payment_term_integrity()`.
+- **Akun dan otorisasi:** `handle_new_user()`, `is_platform_admin()`, `is_travel_owner(uuid)`, `admin_grant_travel_role(target_user_id uuid) RETURNS void`.
+- **Proteksi/data integrity:** `update_updated_at_column()`, `prevent_profile_role_escalation()`, `protect_travels_verification_update()`, `protect_package_travel_ownership()`, `protect_package_delete()`, `protect_installment_term_delete()`, `sync_jamaah_and_protect_tenant()`, `protect_document_verification_update()`, `validate_payment_term_integrity()`.
 - **Notifikasi dan pengingat:** `mark_notification_as_read(uuid)`, `mark_all_notifications_as_read()`, `trg_handle_payment_notification()`, `trg_handle_document_notification()`, `process_installment_reminders(uuid DEFAULT NULL)`.
 - **Katalog dan hitung kuota:** `get_public_travels()`, `get_public_packages()`, `get_public_package_schedules(uuid)`, `get_public_packages_registered_counts()`, `get_packages_registered_counts()`, `get_package_registered_count(uuid)`.
 - Migration terdahulu juga mendefinisikan `notify_admins(...)` dan versi lama beberapa fungsi/trigger. Perbedaan versi dan privilege perlu dipetakan, bukan diasumsikan identik.
 
-Sebagian fungsi memakai `SECURITY DEFINER` dan `SET search_path = ''` pada migration multi-tenant baru. `handle_new_user()` menetapkan role publik sebagai `jamaah`; `provision_travel_role` dibatasi pada aktor berwenang. Itu adalah rancangan lokal. Owner, definisi, ACL, konfigurasi efektif dan hak pemanggil pada Remote belum diperiksa.
+Migration historis `20261205120100` semula mendefinisikan `provision_travel_role(uuid)` dan `protect_profile_role_update()`. Migration maju `20261208210000` menyelaraskan kontrak lokal ke `admin_grant_travel_role(target_user_id uuid) RETURNS void` dan `prevent_profile_role_escalation()`. Migration tersebut menstandarkan body RPC dan trigger proteksi, memeriksa owner/security settings, serta menolak trigger UPDATE profil yang tidak dikenal. Definisi, owner, ACL, dan konfigurasi efektif Remote tetap harus dicocokkan sebelum penerapan.
 
 ### 5.2 Trigger utama
 
 - `on_auth_user_created` pada `auth.users`: membuat/memperbarui `profiles` saat user baru dibuat.
+- `trg_profiles_prevent_role_escalation` pada `public.profiles`: mencegah eskalasi role; migration maju memvalidasi lalu menghapus trigger legacy yang dikenal, menstandarkan fungsi proteksi kanonis, dan berhenti jika menemukan trigger UPDATE profil yang tidak dikenal.
 - Trigger `updated_at` pada `profiles`, `travels`, `packages`, `schedules`, `jamaah`, `documents`, `installment_terms`, `payments`, dan `ml_models`.
 - Proteksi perubahan role profil; status/verifikasi dan kepemilikan Travel; tenant paket; penghapusan paket/termin; sinkronisasi tenant/status Jamaah; verifikasi dokumen; dan integritas pembayaran terhadap termin.
 - Notifikasi otomatis untuk perubahan pembayaran dan dokumen.
@@ -147,9 +148,9 @@ Sebagian fungsi memakai `SECURITY DEFINER` dan `SET search_path = ''` pada migra
 
 Migration fondasi mengaktifkan RLS pada seluruh 12 tabel aplikasi (`profiles`, `travels`, `packages`, `schedules`, `jamaah`, `documents`, `installment_terms`, `payments`, `notifications`, dan tiga tabel ML), mencabut seluruh privilege tabel dari `PUBLIC`/`anon`, lalu memberi grants eksplisit ke `authenticated`.
 
-| Tabel | Grant `authenticated` pada migration fondasi |
+| Tabel | Grant `authenticated` pada rangkaian migration lokal |
 |---|---|
-| `profiles` | `SELECT`, `UPDATE` |
+| `profiles` | Fondasi: `SELECT`, `UPDATE` tabel; setelah hardening maju: `SELECT`, `UPDATE(full_name, phone)` |
 | `travels` | `SELECT`, `INSERT`, `UPDATE` |
 | `packages`, `schedules` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
 | `jamaah` | `SELECT`, `INSERT`, `UPDATE` |
@@ -216,7 +217,7 @@ Skrip `ml/export_predictions_to_supabase.py` memakai `.env.staging`, memeriksa p
 
 ### 7.2 Objek yang dipakai aplikasi
 
-Web/mobile bergantung pada tabel: `profiles`, `travels`, `packages`, `schedules`, `jamaah`, `documents`, `payments`, `installment_terms`, `notifications`, `ml_models`, `ml_predictions`; view: `v_jamaah_billing_summary`, `v_installment_terms_summary`; bucket yang disebut pada bagian Storage; Auth; dan RPC berikut yang tampak dipanggil client: `get_public_travels`, `get_public_packages`, `get_public_package_schedules`, `get_public_packages_registered_counts`, `get_packages_registered_counts`, `get_package_registered_count`, `mark_notification_as_read`, `mark_all_notifications_as_read`, `process_installment_reminders`, `provision_travel_role`.
+Web/mobile bergantung pada tabel: `profiles`, `travels`, `packages`, `schedules`, `jamaah`, `documents`, `payments`, `installment_terms`, `notifications`, `ml_models`, `ml_predictions`; view: `v_jamaah_billing_summary`, `v_installment_terms_summary`; bucket yang disebut pada bagian Storage; Auth; dan RPC berikut yang tampak dipanggil client: `get_public_travels`, `get_public_packages`, `get_public_package_schedules`, `get_public_packages_registered_counts`, `get_packages_registered_counts`, `get_package_registered_count`, `mark_notification_as_read`, `mark_all_notifications_as_read`, `process_installment_reminders`, `admin_grant_travel_role`.
 
 Pipeline ML juga mengirim metadata/prediksi ke `ml_models` dan `ml_predictions` (serta skema menyiapkan `ml_model_evaluations`). Periksa apakah pipeline dan artefak ML benar-benar dipakai pada lingkungan yang akan dipindahkan.
 

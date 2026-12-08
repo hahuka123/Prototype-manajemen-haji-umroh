@@ -287,14 +287,13 @@ export function createPlatformService(client = supabase) {
       const cleanProfileId = validateUuid(profileId, 'ID Profil');
       await getAuthenticatedUserId();
 
-      const { data, error } = await client.rpc('provision_travel_role', {
-        target_profile_id: cleanProfileId
+      const { error } = await client.rpc('admin_grant_travel_role', {
+        target_user_id: cleanProfileId
       });
 
       if (error) {
         throw new Error(`Gagal memprovision role Travel: ${error.message}`);
       }
-      return Boolean(data);
     }
   };
 }
