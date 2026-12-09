@@ -1,11 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Check, X, FileText, AlertCircle } from 'lucide-react';
+import { Check, X, FileText, AlertCircle, RefreshCw } from 'lucide-react';
 import { documentService } from '../../services/documentService';
-import { jamaahService } from '../../services/jamaahService';
 
 export default function AdminDokumen() {
   const [pendingDocs, setPendingDocs] = useState([]);
-  const [jamaahMap, setJamaahMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [verifyingId, setVerifyingId] = useState(null);
@@ -20,18 +18,6 @@ export default function AdminDokumen() {
       setLoadError('');
       const docs = await documentService.getPendingVerifications();
       setPendingDocs(docs || []);
-      
-      const jamaahIds = [...new Set((docs || []).map(d => d.jamaah_id).filter(Boolean))];
-      const jMap = {};
-      await Promise.all(jamaahIds.map(async (id) => {
-        try {
-          const j = await jamaahService.getJamaahById(id);
-          jMap[id] = j?.nama_lengkap || 'Jamaah';
-        } catch (e) {
-          jMap[id] = 'Jamaah';
-        }
-      }));
-      setJamaahMap(jMap);
     } catch (err) {
       console.error(err);
       setLoadError(err.message || 'Gagal memuat antrean verifikasi dokumen.');
@@ -69,8 +55,12 @@ export default function AdminDokumen() {
       <div className="page-header">
         <div className="page-header-title">
           <h1>Verifikasi Dokumen Jamaah</h1>
-          <p>Tinjau dan verifikasi 6 dokumen wajib jamaah (KTP, KK, Paspor, Pas Foto, Buku Nikah, Kesehatan).</p>
+          <p>Antrean ini hanya menampilkan dokumen yang menunggu verifikasi. Status belum diunggah, terverifikasi, dan ditolak tetap terlihat pada detail jamaah.</p>
         </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={fetchData} disabled={loading}>
+          <RefreshCw size={16} className={loading ? 'spin' : ''} />
+          {loading ? 'Memuat...' : 'Muat Ulang'}
+        </button>
       </div>
 
       {loadError && (
@@ -85,9 +75,12 @@ export default function AdminDokumen() {
           color: '#b91c1c',
           fontSize: '0.9rem',
           marginBottom: '20px'
-        }}>
+        }} role="alert">
           <AlertCircle size={18} />
           <span>{loadError}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={fetchData} disabled={loading}>
+            Coba lagi
+          </button>
         </div>
       )}
 
@@ -107,12 +100,14 @@ export default function AdminDokumen() {
             <tbody>
               {loading ? (
                 <tr><td colSpan="6" style={{ textAlign: 'center', padding: '30px' }}>Memuat antrean verifikasi...</td></tr>
+              ) : loadError ? (
+                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>Antrean tidak dapat ditampilkan sampai pemuatan berhasil.</td></tr>
               ) : pendingDocs.length === 0 ? (
                 <tr><td colSpan="6" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>Tidak ada dokumen yang menunggu verifikasi.</td></tr>
               ) : (
                 pendingDocs.map(doc => (
                   <tr key={doc.id}>
-                    <td style={{ fontWeight: 600 }}>{doc.jamaah_name || jamaahMap[doc.jamaah_id] || 'Jamaah'}</td>
+                    <td style={{ fontWeight: 600 }}>{doc.jamaah_name || 'Nama jamaah tidak tersedia'}</td>
                     <td style={{ textTransform: 'capitalize' }}>{(doc.tipe || doc.document_type || '').replace('-', ' ')}</td>
                     <td>{doc.updated_at ? new Date(doc.updated_at).toLocaleDateString('id-ID') : '-'}</td>
                     <td>

@@ -15,6 +15,8 @@ import Register from './pages/Register';
 import PlatformDashboard from './pages/platform/Dashboard';
 import PlatformTravelList from './pages/platform/TravelList';
 import PlatformTravelDetail from './pages/platform/TravelDetail';
+import PlatformPackageList from './pages/platform/PackageList';
+import PlatformUserList from './pages/platform/UserList';
 import PlatformPreviewShell from './pages/platform/PlatformPreviewShell';
 import { createPlatformPreviewService } from './preview/platformPreviewMock';
 
@@ -40,22 +42,6 @@ import JamaahDokumen from './pages/jamaah/Dokumen';
 import JamaahPembayaran from './pages/jamaah/Pembayaran';
 import JamaahAjukanPembayaran from './pages/jamaah/AjukanPembayaran';
 import JamaahJadwal from './pages/jamaah/Jadwal';
-
-// Placeholder aman untuk modul baru SAFAR yang belum selesai diimplementasikan
-function RoleModulePlaceholder({ title, description }) {
-  return (
-    <div style={{
-      background: 'var(--bg-card, #fff)',
-      borderRadius: 'var(--radius-lg, 12px)',
-      padding: '28px',
-      border: '1px solid var(--border-color, #e2e8f0)',
-      boxShadow: 'var(--shadow-sm)'
-    }}>
-      <h2 style={{ fontSize: '1.25rem', marginBottom: '8px', color: 'var(--text-main)' }}>{title}</h2>
-      <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', lineHeight: 1.6 }}>{description}</p>
-    </div>
-  );
-}
 
 // Komponen penentu redirect awal berdasarkan role & status onboarding jamaah
 function RootRedirect() {
@@ -249,6 +235,14 @@ export default function App() {
                 path="travel/:id"
                 element={<PlatformTravelDetail service={previewPlatformService} basePath="/platform-preview" />}
               />
+              <Route
+                path="paket"
+                element={<PlatformPackageList service={previewPlatformService} />}
+              />
+              <Route
+                path="pengguna"
+                element={<PlatformUserList service={previewPlatformService} />}
+              />
             </Route>
           )}
 
@@ -265,24 +259,8 @@ export default function App() {
             <Route path="dashboard" element={<PlatformDashboard />} />
             <Route path="travel" element={<PlatformTravelList />} />
             <Route path="travel/:id" element={<PlatformTravelDetail />} />
-            <Route
-              path="paket"
-              element={
-                <RoleModulePlaceholder
-                  title="Pengawasan Paket Perjalanan"
-                  description="Pengawasan seluruh paket Haji & Umrah yang dipublikasikan lintas Travel."
-                />
-              }
-            />
-            <Route
-              path="pengguna"
-              element={
-                <RoleModulePlaceholder
-                  title="Manajemen Pengguna Platform"
-                  description="Pemantauan akun pengguna lintas peran pada platform SAFAR."
-                />
-              }
-            />
+            <Route path="paket" element={<PlatformPackageList />} />
+            <Route path="pengguna" element={<PlatformUserList />} />
           </Route>
 
           {/* Travel Routes (Adaptasi Portal Operasional Biro) */}

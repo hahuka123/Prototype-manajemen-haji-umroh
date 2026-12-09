@@ -134,6 +134,40 @@ export function createInitialPreviewTravels() {
 
 export function createPlatformPreviewService() {
   let mockTravels = createInitialPreviewTravels();
+  let mockPackages = [
+    {
+      id: '30000000-0000-4000-8000-000000000001',
+      travel_id: '10000000-0000-4000-8000-000000000002',
+      name: 'Umrah Reguler 12 Hari (Preview)',
+      type: 'Umrah Reguler',
+      price: 32500000,
+      departure_date: '2027-02-10',
+      return_date: '2027-02-22',
+      duration: 12,
+      quota: 40,
+      is_published: true,
+      travel: { id: '10000000-0000-4000-8000-000000000002', name: 'PT Nurul Madinah Tour (Preview)', slug: 'nurul-madinah-preview', verification_status: 'verified' }
+    },
+    {
+      id: '30000000-0000-4000-8000-000000000002',
+      travel_id: '10000000-0000-4000-8000-000000000001',
+      name: 'Haji Khusus (Preview)',
+      type: 'Haji Plus',
+      price: 185000000,
+      departure_date: '2027-06-05',
+      return_date: '2027-06-25',
+      duration: 20,
+      quota: 24,
+      is_published: false,
+      travel: { id: '10000000-0000-4000-8000-000000000001', name: 'PT Cahaya Haramain Simulasi', slug: 'cahaya-haramain-simulasi', verification_status: 'pending' }
+    }
+  ];
+  const mockUsers = [
+    { id: '20000000-0000-4000-8000-000000000001', full_name: 'Ahmad Simulasi', role: 'travel', phone: '081100000001', created_at: '2026-11-18T08:00:00Z' },
+    { id: '20000000-0000-4000-8000-000000000002', full_name: 'Siti Simulasi', role: 'travel', phone: '081100000002', created_at: '2026-11-20T08:00:00Z' },
+    { id: '20000000-0000-4000-8000-000000000003', full_name: 'Budi Simulasi', role: 'jamaah', phone: '081100000003', created_at: '2026-11-22T08:00:00Z' },
+    { id: '20000000-0000-4000-8000-000000000004', full_name: 'Dewi Simulasi', role: 'platform_admin', phone: '081100000004', created_at: '2026-11-25T08:00:00Z' }
+  ];
 
   return {
     async getPlatformStats() {
@@ -144,8 +178,8 @@ export function createPlatformPreviewService() {
         rejectedTravels: mockTravels.filter(t => t.verification_status === 'rejected').length,
         suspendedTravels: mockTravels.filter(t => t.verification_status === 'suspended').length,
         draftTravels: mockTravels.filter(t => t.verification_status === 'draft').length,
-        totalUsers: 18,
-        totalPackages: 9
+        totalUsers: mockUsers.length,
+        totalPackages: mockPackages.length
       };
     },
 
@@ -154,6 +188,29 @@ export function createPlatformPreviewService() {
         return mockTravels.filter(t => t.verification_status === filters.status).map(t => ({ ...t }));
       }
       return mockTravels.map(t => ({ ...t }));
+    },
+
+    async getAllPackages(filters = {}) {
+      let rows = mockPackages;
+      if (filters?.isPublished !== undefined && filters.isPublished !== 'all') {
+        rows = rows.filter(item => item.is_published === Boolean(filters.isPublished));
+      }
+      return rows.map(item => ({ ...item, travel: item.travel ? { ...item.travel } : null }));
+    },
+
+    async updatePackagePublication(packageId, isPublished) {
+      const idx = mockPackages.findIndex(item => item.id === packageId);
+      if (idx < 0) throw new Error('Data paket simulasi tidak ditemukan.');
+      if (typeof isPublished !== 'boolean') throw new Error('Status publikasi paket harus berupa boolean.');
+      mockPackages[idx] = { ...mockPackages[idx], is_published: isPublished };
+      return { ...mockPackages[idx], travel: { ...mockPackages[idx].travel } };
+    },
+
+    async getUsers(filters = {}) {
+      const rows = filters?.role && filters.role !== 'all'
+        ? mockUsers.filter(user => user.role === filters.role)
+        : mockUsers;
+      return rows.map(user => ({ ...user }));
     },
 
     async getTravelById(travelId) {

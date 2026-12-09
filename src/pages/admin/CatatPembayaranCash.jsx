@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Banknote, CheckCircle, Info } from 'lucide-react';
+import { Banknote, CheckCircle, Info, AlertCircle, RefreshCw } from 'lucide-react';
 import { paymentService } from '../../services/paymentService';
 import { jamaahService } from '../../services/jamaahService';
 import { packageService } from '../../services/packageService';
@@ -15,6 +15,10 @@ export default function AdminCatatPembayaranCash() {
   const [jamaahList, setJamaahList] = useState([]);
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [termsError, setTermsError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const [selectedJamaahId, setSelectedJamaahId] = useState('');
   const [terms, setTerms] = useState([]);
@@ -27,26 +31,31 @@ export default function AdminCatatPembayaranCash() {
   const [notes, setNotes] = useState('Pembayaran tunai di kantor biro');
   const [isSuccess, setIsSuccess] = useState(false);
 
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      setLoadError('');
+      const [jData, pData] = await Promise.all([
+        jamaahService.getJamaah(),
+        packageService.getPackages({ travelId, requireTravelId: true })
+      ]);
+      setJamaahList(jData || []);
+      setPackages(pData || []);
+      setSelectedJamaahId(current => (
+        jData?.some(j => String(j.id) === current)
+          ? current
+          : String(jData?.[0]?.id || '')
+      ));
+    } catch (err) {
+      console.error(err);
+      setLoadError(err.message || 'Gagal memuat data jamaah dan paket.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-      const fetchData = async () => {
-          try {
-              setLoading(true);
-              const [jData, pData] = await Promise.all([
-                  jamaahService.getJamaah(),
-                  packageService.getPackages({ travelId, requireTravelId: true })
-              ]);
-              setJamaahList(jData);
-              setPackages(pData);
-              if (jData.length > 0) {
-                  setSelectedJamaahId(String(jData[0].id));
-              }
-          } catch (err) {
-              console.error(err);
-          } finally {
-              setLoading(false);
-          }
-      };
-      fetchData();
+    fetchData();
   }, [travelId]);
 
   useEffect(() => {
@@ -59,14 +68,18 @@ export default function AdminCatatPembayaranCash() {
     const fetchTerms = async () => {
       try {
         setLoadingTerms(true);
+        setTermsError('');
         const tData = await installmentService.getTermsByJamaah(selectedJamaahId);
         if (isMounted) {
           setTerms(tData || []);
           setSelectedTermId('');
         }
       } catch (err) {
-        console.warn('Gagal memuat termin jamaah:', err);
-        if (isMounted) setTerms([]);
+        console.error('Gagal memuat termin jamaah:', err);
+        if (isMounted) {
+          setTerms([]);
+          setTermsError(err.message || 'Jadwal termin tidak dapat dimuat.');
+        }
       } finally {
         if (isMounted) setLoadingTerms(false);
       }
@@ -76,7 +89,7 @@ export default function AdminCatatPembayaranCash() {
   }, [selectedJamaahId]);
 
   const selectedJamaah = jamaahList.find(j => String(j.id) === selectedJamaahId);
-  const sisaTagihan = selectedJamaah ? selectedJamaah.sisa_tagihan : 0;
+  const sisaTagihan = Number(selectedJamaah?.sisa_tagihan || 0);
 
   function handleTypeChange(type) {
     setPaymentType(type);
@@ -91,13 +104,19 @@ export default function AdminCatatPembayaranCash() {
   async function handleSubmit(e) {
     e.preventDefault();
     const num = Number(nominal);
+    setFormError('');
 
-    if (num <= 0 || num > sisaTagihan) {
-      alert(`Nominal harus lebih besar dari 0 dan maksimal Rp ${sisaTagihan.toLocaleString('id-ID')}`);
+    if (!selectedJamaahId) {
+      setFormError('Pilih jamaah sebelum mencatat pembayaran.');
+      return;
+    }
+    if (!Number.isFinite(num) || num <= 0 || num > sisaTagihan) {
+      setFormError(`Nominal harus lebih besar dari 0 dan maksimal Rp ${sisaTagihan.toLocaleString('id-ID')}.`);
       return;
     }
 
     try {
+        setSubmitting(true);
         const adminId = user?.id || null;
         await paymentService.submitCash({
             jamaah_id: selectedJamaahId,
@@ -113,7 +132,10 @@ export default function AdminCatatPembayaranCash() {
           navigate('/travel/pembayaran');
         }, 1500);
     } catch (err) {
-        alert(err.message);
+        console.error(err);
+        setFormError(err.message || 'Gagal menyimpan pembayaran tunai.');
+    } finally {
+        setSubmitting(false);
     }
   }
 
@@ -127,9 +149,19 @@ export default function AdminCatatPembayaranCash() {
       <div className="page-header">
         <div className="page-header-title">
           <h1>Catat Pembayaran Tunai (Cash)</h1>
-          <p>Khusus dicatat oleh Admin/Petugas saat jamaah menyerahkan uang fisik di kantor biro travel.</p>
+          <p>Catat transaksi saat jamaah menyerahkan uang fisik di kantor biro Travel.</p>
         </div>
       </div>
+
+      {loadError && (
+        <div className="alert alert-error" role="alert">
+          <AlertCircle size={18} />
+          <span>{loadError}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={fetchData} disabled={loading}>
+            <RefreshCw size={14} /> Coba lagi
+          </button>
+        </div>
+      )}
 
       <div className="card">
         {/* Banner Rule 2 */}
@@ -151,7 +183,7 @@ export default function AdminCatatPembayaranCash() {
         </div>
 
         {loading ? (
-            <div className="text-center p-8">Loading...</div>
+            <div className="text-center p-8" role="status">Memuat jamaah dan paket...</div>
         ) : isSuccess ? (
           <div style={{ textAlign: 'center', padding: '30px 10px' }}>
             <CheckCircle size={54} color="#10b981" style={{ margin: '0 auto 16px' }} />
@@ -160,18 +192,34 @@ export default function AdminCatatPembayaranCash() {
               Status: <strong>Terverifikasi (Verified)</strong>. Mengalihkan ke riwayat transaksi...
             </p>
           </div>
+        ) : loadError ? (
+          <div className="text-center p-8" style={{ color: 'var(--text-muted)' }}>Form pembayaran belum dapat dimuat.</div>
+        ) : jamaahList.length === 0 ? (
+          <div className="text-center p-8">
+            <h3>Belum ada jamaah yang dapat dipilih</h3>
+            <p style={{ color: 'var(--text-muted)' }}>Tambahkan jamaah terlebih dahulu sebelum mencatat pembayaran tunai.</p>
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('/travel/jamaah')}>Buka Manajemen Jamaah</button>
+          </div>
         ) : (
           <form onSubmit={handleSubmit}>
+            {formError && <div className="alert alert-error" role="alert">{formError}</div>}
+            {termsError && (
+              <div className="alert alert-error" role="alert">
+                <AlertCircle size={18} />
+                <span>{termsError} Pembayaran masih dapat dicatat sebagai cicilan umum tanpa alokasi termin.</span>
+              </div>
+            )}
             <div className="form-group">
-              <label className="form-label">Pilih Jamaah</label>
+              <label className="form-label" htmlFor="cash-jamaah">Pilih Jamaah</label>
               <select 
+                id="cash-jamaah"
                 className="form-select"
                 value={selectedJamaahId}
                 onChange={(e) => setSelectedJamaahId(e.target.value)}
               >
                 {jamaahList.map(j => (
                     <option key={j.id} value={j.id}>
-                        {j.nama_lengkap} ({getPackageName(j.paket_id)} • Sisa: Rp {j.sisa_tagihan.toLocaleString('id-ID')})
+                        {j.nama_lengkap} ({getPackageName(j.paket_id)} • Sisa: Rp {Number(j.sisa_tagihan || 0).toLocaleString('id-ID')})
                     </option>
                 ))}
               </select>
@@ -244,11 +292,12 @@ export default function AdminCatatPembayaranCash() {
             )}
 
             <div className="form-group">
-              <label className="form-label">
+              <label className="form-label" htmlFor="cash-amount">
                 Nominal Pembayaran (Rp)
                 {paymentType === 'full' && <span style={{ color: 'var(--primary-600)', fontSize: '0.78rem', marginLeft: '6px' }}>(Otomatis Sisa Tagihan)</span>}
               </label>
               <input
+                id="cash-amount"
                 type="number"
                 required
                 className="form-input"
@@ -264,8 +313,9 @@ export default function AdminCatatPembayaranCash() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Tanggal Transaksi Tunai</label>
+              <label className="form-label" htmlFor="cash-date">Tanggal Transaksi Tunai</label>
               <input
+                id="cash-date"
                 type="date"
                 required
                 className="form-input"
@@ -275,8 +325,9 @@ export default function AdminCatatPembayaranCash() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Catatan Kwitansi / Keterangan</label>
+              <label className="form-label" htmlFor="cash-notes">Catatan Kwitansi / Keterangan</label>
               <textarea
+                id="cash-notes"
                 className="form-textarea"
                 rows={2}
                 placeholder="Contoh: Diterima oleh staf kasir kantor pusat"
@@ -298,10 +349,10 @@ export default function AdminCatatPembayaranCash() {
                 type="submit"
                 className="btn btn-primary"
                 style={{ flex: 2 }}
-                disabled={sisaTagihan === 0}
+                disabled={sisaTagihan === 0 || submitting || loadingTerms}
               >
                 <Banknote size={18} />
-                <span>Simpan Transaksi Cash (Verified)</span>
+                <span>{submitting ? 'Menyimpan...' : 'Simpan Transaksi Cash (Verified)'}</span>
               </button>
             </div>
           </form>

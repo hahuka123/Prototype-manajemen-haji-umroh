@@ -11,6 +11,9 @@ import {
   Edit3, 
   CalendarDays, 
   AlertCircle,
+  RefreshCw,
+  Search,
+  Filter,
   Tag,
   Users
 } from 'lucide-react';
@@ -23,6 +26,8 @@ export default function AdminPaket() {
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [publicationFilter, setPublicationFilter] = useState('');
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -58,6 +63,20 @@ export default function AdminPaket() {
   useEffect(() => {
     loadPackages();
   }, [travelId]);
+
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const filteredPackages = packages.filter(pkg => {
+    const matchesSearch = !normalizedSearch || [
+      pkg.name,
+      pkg.nama,
+      pkg.type,
+      pkg.tipe
+    ].some(value => String(value || '').toLowerCase().includes(normalizedSearch));
+    const matchesPublication = !publicationFilter
+      || (publicationFilter === 'published' && pkg.is_published === true)
+      || (publicationFilter === 'unpublished' && pkg.is_published === false);
+    return matchesSearch && matchesPublication;
+  });
 
   function calculateDuration(dep, ret) {
     if (!dep || !ret) return '';
@@ -239,6 +258,9 @@ export default function AdminPaket() {
           <p>Kelola katalog paket haji dan umroh, patokan nominal tagihan jamaah, kuota kapasitas, dan durasi pelaksanaan.</p>
         </div>
         <div>
+          <button type="button" className="btn btn-secondary" style={{ marginRight: '8px' }} onClick={loadPackages} disabled={loading}>
+            <RefreshCw size={16} className={loading ? 'spin' : ''} /> Muat Ulang
+          </button>
           <button className="btn btn-primary" onClick={openCreateModal}>
             <PackagePlus size={18} />
             <span>+ Buat Paket Baru</span>
@@ -258,7 +280,7 @@ export default function AdminPaket() {
           color: '#b91c1c',
           fontSize: '0.9rem',
           marginBottom: '20px'
-        }}>
+        }} role="alert">
           <AlertCircle size={18} />
           <span>{actionError}</span>
         </div>
@@ -276,9 +298,41 @@ export default function AdminPaket() {
           color: '#b91c1c',
           fontSize: '0.9rem',
           marginBottom: '20px'
-        }}>
+        }} role="alert">
           <AlertCircle size={18} />
           <span>{loadError}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={loadPackages} disabled={loading}>Coba lagi</button>
+        </div>
+      )}
+
+      {packages.length > 0 && (
+        <div className="card" style={{ marginBottom: '18px', padding: '16px 20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Filter size={17} color="var(--role-accent)" />
+            <input
+              type="search"
+              className="form-input"
+              style={{ flex: '1 1 240px' }}
+              placeholder="Cari nama atau jenis paket..."
+              aria-label="Cari paket perjalanan"
+              value={searchTerm}
+              onChange={event => setSearchTerm(event.target.value)}
+            />
+            <select
+              className="form-select"
+              style={{ width: 'auto', minWidth: '200px' }}
+              aria-label="Filter status publikasi paket"
+              value={publicationFilter}
+              onChange={event => setPublicationFilter(event.target.value)}
+            >
+              <option value="">Semua status publikasi</option>
+              <option value="published">Dipublikasikan</option>
+              <option value="unpublished">Belum dipublikasikan</option>
+            </select>
+            <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              {filteredPackages.length} dari {packages.length} paket
+            </span>
+          </div>
         </div>
       )}
 
@@ -286,6 +340,8 @@ export default function AdminPaket() {
         <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
           Memuat daftar paket perjalanan...
         </div>
+      ) : loadError ? (
+        <div className="card" role="alert" style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)' }}>Daftar paket belum dapat ditampilkan sampai pemuatan berhasil.</div>
       ) : packages.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '40px' }}>
           <Tag size={40} color="var(--text-muted)" style={{ margin: '0 auto 12px' }} />
@@ -297,9 +353,13 @@ export default function AdminPaket() {
             <PackagePlus size={16} /> Buat Paket Baru
           </button>
         </div>
+      ) : filteredPackages.length === 0 ? (
+        <div className="card" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+          Tidak ada paket yang sesuai dengan pencarian atau filter.
+        </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '22px' }}>
-          {packages.map((pkg) => (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: '22px' }}>
+          {filteredPackages.map((pkg) => (
             <div key={pkg.id} className="card" style={{ display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -313,6 +373,14 @@ export default function AdminPaket() {
                     <span className="status-badge" style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }}>
                       Kuota Belum Diatur
                     </span>
+                  )}
+                  {typeof pkg.is_published === 'boolean' && (
+                    <span className={`status-badge ${pkg.is_published ? 'verified' : 'neutral'}`}>
+                      {pkg.is_published ? 'Dipublikasikan' : 'Belum dipublikasikan'}
+                    </span>
+                  )}
+                  {typeof pkg.is_published !== 'boolean' && (
+                    <span className="status-badge neutral">Status publikasi tidak tersedia</span>
                   )}
                 </div>
                 <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--primary-800)', letterSpacing: '-0.02em' }}>
@@ -381,7 +449,7 @@ export default function AdminPaket() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '8px', paddingTop: '10px', borderTop: '1px solid var(--border-color)' }}>
+              <div className="travel-package-actions" style={{ display: 'flex', gap: '8px', paddingTop: '10px', borderTop: '1px solid var(--border-color)' }}>
                 <button 
                   className="btn btn-secondary btn-sm" 
                   style={{ flex: 1 }}

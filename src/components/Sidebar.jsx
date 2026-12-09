@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { X } from 'lucide-react';
 import { 
   LayoutDashboard, 
   Users, 
@@ -16,7 +17,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 
-export default function Sidebar() {
+export default function Sidebar({ mobileOpen = false, onClose }) {
   const { role } = useAuth();
   const isPlatformAdmin = role === 'platform_admin';
   const isTravel = role === 'travel';
@@ -28,18 +29,35 @@ export default function Sidebar() {
       : 'Portal Jamaah';
 
   return (
-    <aside className="sidebar">
+    <aside
+      id="safar-sidebar"
+      className={`sidebar ${mobileOpen ? 'open' : ''}`}
+      aria-label={`Navigasi ${subtitle}`}
+    >
       {/* Brand Header */}
       <div className="sidebar-brand">
         <div className="sidebar-logo">🕋</div>
-        <div>
+        <div className="sidebar-brand-copy">
           <div className="sidebar-title">SAFAR</div>
           <div className="sidebar-subtitle">{subtitle}</div>
         </div>
+        <button
+          type="button"
+          className="sidebar-close"
+          onClick={onClose}
+          aria-label="Tutup menu navigasi"
+        >
+          <X size={20} />
+        </button>
       </div>
 
       {/* Navigation List */}
-      <nav className="sidebar-nav">
+      <nav
+        className="sidebar-nav"
+        onClick={(event) => {
+          if (event.target.closest('a')) onClose?.();
+        }}
+      >
         {isPlatformAdmin ? (
           <>
             <div className="sidebar-section-title">Platform SAFAR</div>

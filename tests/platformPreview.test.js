@@ -62,4 +62,22 @@ describe('SAFAR Platform Admin Preview Mode (Tahap D3.1)', () => {
     assert.equal(prodServiceSource.includes('platformPreviewMock'), false);
     assert.equal(prodServiceSource.includes('preview-platform-admin'), false);
   });
+
+  it('7. Preview DEV menyediakan data paket dan pengguna, dengan perubahan publikasi lokal saja', async () => {
+    const svc = createPlatformPreviewService();
+    const published = await svc.getAllPackages({ isPublished: true });
+    assert.equal(published.length, 1);
+    await svc.updatePackagePublication(published[0].id, false);
+    assert.equal((await svc.getAllPackages({ isPublished: true })).length, 0);
+    assert.equal((await createPlatformPreviewService().getAllPackages({ isPublished: true })).length, 1);
+    assert.equal((await svc.getUsers({ role: 'travel' })).length, 2);
+  });
+
+  it('8. Route paket dan pengguna tersedia pada portal produksi dan preview platform', () => {
+    const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.jsx'), 'utf8');
+    assert.match(appSource, /<Route path="paket" element=\{<PlatformPackageList \/>}/);
+    assert.match(appSource, /<Route path="pengguna" element=\{<PlatformUserList \/>}/);
+    assert.match(appSource, /path="paket"[\s\S]*PlatformPackageList service=\{previewPlatformService\}/);
+    assert.match(appSource, /path="pengguna"[\s\S]*PlatformUserList service=\{previewPlatformService\}/);
+  });
 });

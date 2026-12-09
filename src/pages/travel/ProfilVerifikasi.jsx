@@ -12,7 +12,8 @@ import {
   FileText,
   ExternalLink,
   Save,
-  Send
+  Send,
+  RefreshCw
 } from 'lucide-react';
 
 const STATUS_META = {
@@ -63,6 +64,7 @@ export default function TravelProfilVerifikasi() {
   const [uploadingLegal, setUploadingLegal] = useState(false);
   const [submittingVerify, setSubmittingVerify] = useState(false);
 
+  const [loadError, setLoadError] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [legalSignedUrl, setLegalSignedUrl] = useState(null);
@@ -107,7 +109,7 @@ export default function TravelProfilVerifikasi() {
   const loadTravel = useCallback(async () => {
     try {
       setLoading(true);
-      setErrorMsg('');
+      setLoadError('');
 
       if (isDemo || (typeof user?.id === 'string' && user.id.startsWith('demo-'))) {
         await syncFormFromTravel({
@@ -127,10 +129,24 @@ export default function TravelProfilVerifikasi() {
         return;
       }
 
+      if (loadError) {
+        return (
+          <div className="card" role="alert" style={{ maxWidth: '680px', margin: '0 auto', padding: '28px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', color: '#b91c1c' }}>
+              <AlertCircle size={20} />
+              <span>{loadError}</span>
+            </div>
+            <button type="button" className="btn btn-secondary" onClick={loadTravel} disabled={loading}>
+              <RefreshCw size={16} /> Coba lagi
+            </button>
+          </div>
+        );
+      }
+
       const data = await travelService.getMyTravel();
       await syncFormFromTravel(data);
     } catch (err) {
-      setErrorMsg(err.message || 'Gagal memuat profil Travel.');
+      setLoadError(err.message || 'Gagal memuat profil Travel.');
     } finally {
       setLoading(false);
     }
@@ -267,7 +283,7 @@ export default function TravelProfilVerifikasi() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
           <div>
             <h1 style={{ fontSize: '1.4rem', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <ShieldCheck size={24} style={{ color: 'var(--primary-600)' }} />
+                <ShieldCheck size={24} style={{ color: 'var(--role-accent)' }} />
               <span>Profil & Verifikasi Travel</span>
             </h1>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
@@ -286,7 +302,7 @@ export default function TravelProfilVerifikasi() {
             border: `1px solid ${statusInfo.border}`,
             fontSize: '0.85rem',
             fontWeight: 600
-          }}>
+          }} role="alert">
             <StatusIcon size={16} />
             <span>{statusInfo.label}</span>
           </div>
@@ -301,7 +317,7 @@ export default function TravelProfilVerifikasi() {
             border: '1px solid #bfdbfe',
             color: '#1e40af',
             fontSize: '0.88rem'
-          }}>
+          }} role="status">
             Profil biro perjalanan Anda belum dibuat. Lengkapi formulir di bawah ini lalu klik <strong>Simpan Profil</strong> untuk memulai.
           </div>
         )}
@@ -374,7 +390,7 @@ export default function TravelProfilVerifikasi() {
       <form onSubmit={handleSaveProfile} className="card" style={{ padding: '24px' }}>
         <h2 style={{ fontSize: '1.1rem', marginBottom: '16px' }}>Informasi Biro Perjalanan</h2>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '16px' }}>
           <div className="form-group">
             <label className="form-label" htmlFor="travel-name">Nama Biro Perjalanan *</label>
             <input
@@ -494,7 +510,7 @@ export default function TravelProfilVerifikasi() {
       </form>
 
       {/* Logo & Legalitas Upload */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '20px' }}>
         <div className="card" style={{ padding: '24px' }}>
           <h3 style={{ fontSize: '1rem', marginBottom: '8px' }}>Logo Biro Perjalanan</h3>
           <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: '16px' }}>

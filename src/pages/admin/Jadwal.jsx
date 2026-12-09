@@ -13,7 +13,7 @@ import {
   Trash2, 
   AlertCircle,
   Filter,
-  CheckCircle2
+  RefreshCw
 } from 'lucide-react';
 
 export default function AdminJadwal() {
@@ -64,6 +64,10 @@ export default function AdminJadwal() {
   useEffect(() => {
     loadData();
   }, [travelId]);
+
+  useEffect(() => {
+    setSelectedPackageId(searchParams.get('packageId') || '');
+  }, [searchParams]);
 
   function handleFilterChange(pkgId) {
     setSelectedPackageId(pkgId);
@@ -187,6 +191,9 @@ export default function AdminJadwal() {
           <p>Kelola rangkaian jadwal harian, manasik, dan rute perjalanan ibadah untuk setiap paket haji/umroh.</p>
         </div>
         <div>
+          <button type="button" className="btn btn-secondary" style={{ marginRight: '8px' }} onClick={loadData} disabled={loading}>
+            <RefreshCw size={16} className={loading ? 'spin' : ''} /> Muat Ulang
+          </button>
           <button className="btn btn-primary" onClick={openCreateModal}>
             <CalendarPlus size={18} />
             <span>+ Tambah Jadwal Kegiatan</span>
@@ -206,7 +213,7 @@ export default function AdminJadwal() {
           color: '#b91c1c',
           fontSize: '0.9rem',
           marginBottom: '20px'
-        }}>
+        }} role="alert">
           <AlertCircle size={18} />
           <span>{actionError}</span>
         </div>
@@ -224,21 +231,23 @@ export default function AdminJadwal() {
           color: '#b91c1c',
           fontSize: '0.9rem',
           marginBottom: '20px'
-        }}>
+        }} role="alert">
           <AlertCircle size={18} />
           <span>{loadError}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={loadData} disabled={loading}>Coba lagi</button>
         </div>
       )}
 
       {/* Filter Paket Bar */}
       <div className="card" style={{ marginBottom: '20px', padding: '16px 20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="travel-filter-group" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Filter size={18} color="var(--primary-700)" />
             <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Filter Berdasarkan Paket:</span>
             <select
-              className="form-select"
-              style={{ width: 'auto', minWidth: '260px' }}
+              className="form-select travel-filter-select"
+              style={{ width: 'min(100%, 360px)', minWidth: 'min(100%, 260px)' }}
+              aria-label="Filter jadwal berdasarkan paket"
               value={selectedPackageId}
               onChange={(e) => handleFilterChange(e.target.value)}
             >
@@ -262,28 +271,37 @@ export default function AdminJadwal() {
         <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
           Memuat jadwal kegiatan...
         </div>
+      ) : loadError ? (
+        <div className="card" role="alert" style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)' }}>
+          Jadwal tidak dapat ditampilkan sampai pemuatan berhasil.
+        </div>
       ) : filteredSchedules.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '40px' }}>
           <Calendar size={40} color="var(--text-muted)" style={{ margin: '0 auto 12px' }} />
-          <h3>Belum Ada Jadwal untuk Paket Ini</h3>
+          <h3>{packages.length === 0 ? 'Belum Ada Paket Perjalanan' : 'Belum Ada Jadwal untuk Paket Ini'}</h3>
           <p style={{ color: 'var(--text-muted)', marginBottom: '16px', fontSize: '0.9rem' }}>
-            Tambahkan agenda kegiatan harian seperti manasik, penerbangan, ziarah, atau kepulangan.
+            {packages.length === 0
+              ? 'Buat paket perjalanan terlebih dahulu sebelum menambahkan jadwal.'
+              : 'Tambahkan agenda kegiatan harian seperti manasik, penerbangan, ziarah, atau kepulangan.'}
           </p>
-          <button className="btn btn-primary" onClick={openCreateModal}>
-            <CalendarPlus size={16} /> Buat Agenda Baru
-          </button>
+          {packages.length > 0 && (
+            <button className="btn btn-primary" onClick={openCreateModal}>
+              <CalendarPlus size={16} /> Buat Agenda Baru
+            </button>
+          )}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {filteredSchedules.map((item, index) => (
             <div 
               key={item.id} 
-              className="card"
+              className="card travel-schedule-card"
               style={{
                 display: 'flex',
                 gap: '20px',
                 padding: '20px',
                 alignItems: 'flex-start',
+                flexWrap: 'wrap',
                 borderLeft: '4px solid var(--primary-600)'
               }}
             >
@@ -302,7 +320,7 @@ export default function AdminJadwal() {
               </div>
 
               {/* Detail Konten */}
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
                   <div>
                     <span style={{ fontSize: '0.78rem', color: 'var(--accent-700)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>

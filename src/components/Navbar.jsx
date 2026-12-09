@@ -1,9 +1,9 @@
 import React from 'react';
 import { useAuth } from '../hooks/useAuth';
-import { LogOut, User, ShieldCheck } from 'lucide-react';
+import { LogOut, User, ShieldCheck, Menu } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 
-export default function Navbar() {
+export default function Navbar({ onMenuClick, mobileMenuOpen = false }) {
   const { profile, travelProfile, role, logout, isConfigured, isDemo } = useAuth();
 
   const displayName = profile?.full_name || 'Pengguna';
@@ -20,6 +20,16 @@ export default function Navbar() {
 
   return (
     <header className="top-navbar">
+      <button
+        type="button"
+        className="navbar-menu-button"
+        onClick={onMenuClick}
+        aria-label={mobileMenuOpen ? 'Tutup navigasi' : 'Buka navigasi'}
+        aria-expanded={mobileMenuOpen}
+        aria-controls="safar-sidebar"
+      >
+        <Menu size={20} />
+      </button>
       <div className="navbar-greeting">
         <h3>
           SAFAR — Haji & Umrah

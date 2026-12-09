@@ -17,7 +17,8 @@ import {
   AlertTriangle, 
   Calendar,
   PlusCircle,
-  AlertCircle
+  AlertCircle,
+  RefreshCw
 } from 'lucide-react';
 
 export default function AdminDetailJamaah() {
@@ -49,6 +50,9 @@ export default function AdminDetailJamaah() {
   const fetchData = async () => {
     try {
       setLoading(true);
+      setError(null);
+      setPaket(null);
+      setJadwal(null);
       const j = await jamaahService.getJamaahById(id);
       setJamaah(j);
       
@@ -249,9 +253,17 @@ export default function AdminDetailJamaah() {
     }
   };
 
-  if (loading) return <div className="p-8 text-center">Loading...</div>;
-  if (error) return <div className="p-8 text-center text-red-500">Error: {error}</div>;
-  if (!jamaah) return <div className="p-8 text-center">Jamaah tidak ditemukan.</div>;
+  if (loading) return <div className="card p-8 text-center" role="status">Memuat detail jamaah...</div>;
+  if (error) return (
+    <div className="card p-8 text-center" role="alert">
+      <AlertCircle size={24} className="text-primary" style={{ margin: '0 auto 10px' }} />
+      <p style={{ marginBottom: '14px' }}>Detail jamaah gagal dimuat: {error}</p>
+      <button type="button" className="btn btn-secondary" onClick={fetchData}>
+        <RefreshCw size={16} /> Coba lagi
+      </button>
+    </div>
+  );
+  if (!jamaah) return <div className="card p-8 text-center">Jamaah tidak ditemukan atau tidak tersedia untuk Travel ini.</div>;
 
   const getStatusBadgeClass = (status) => {
     switch (status) {
@@ -266,6 +278,20 @@ export default function AdminDetailJamaah() {
       case 'Ditolak': return 'rejected';
       default: return '';
     }
+  };
+
+  const documentStatusCounts = dokumen.reduce((counts, doc) => {
+    if (doc.status === 'Belum Ada') counts.missing += 1;
+    else if (doc.status === 'Menunggu Verifikasi') counts.pending += 1;
+    else if (doc.status === 'Lengkap') counts.verified += 1;
+    else if (doc.status === 'Ditolak') counts.rejected += 1;
+    return counts;
+  }, { missing: 0, pending: 0, verified: 0, rejected: 0 });
+
+  const documentStatusLabel = (status) => {
+    if (status === 'Belum Ada') return 'Belum diunggah';
+    if (status === 'Lengkap') return 'Terverifikasi';
+    return status || 'Status tidak tersedia';
   };
 
   return (
@@ -312,15 +338,15 @@ export default function AdminDetailJamaah() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+      <div className="travel-detail-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: '20px', marginBottom: '20px' }}>
         {/* Identitas */}
         <div className="card">
             <h3 style={{ marginBottom: '15px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <User size={18} className="text-primary" /> Data Identitas
             </h3>
-            <table className="data-table">
+            <table className="data-table travel-key-value-table">
                 <tbody>
-                    <tr><td width="30%">Nama Lengkap</td><td><strong>{jamaah.nama_lengkap}</strong></td></tr>
+                    <tr><td width="40%">Nama Lengkap</td><td><strong>{jamaah.nama_lengkap}</strong></td></tr>
                     <tr><td>NIK</td><td>{jamaah.nik}</td></tr>
                     <tr><td>Jenis Kelamin</td><td>{jamaah.jenis_kelamin === 'L' || jamaah.jenis_kelamin === 'Laki-laki' ? 'Laki-laki' : (jamaah.jenis_kelamin === 'P' || jamaah.jenis_kelamin === 'Perempuan' ? 'Perempuan' : (jamaah.jenis_kelamin || '-'))}</td></tr>
                     <tr><td>No. Telepon</td><td>{jamaah.no_telepon}</td></tr>
@@ -342,17 +368,23 @@ export default function AdminDetailJamaah() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
                     <span style={{ color: 'var(--text-muted)' }}>Total Terbayar Sah</span>
-                    <strong style={{ color: 'var(--success-color)', fontSize: '1.1rem' }}>Rp {jamaah.total_terbayar.toLocaleString('id-ID')}</strong>
+                    <strong style={{ color: 'var(--success-color)', fontSize: '1.1rem' }}>Rp {Number(jamaah.total_terbayar || 0).toLocaleString('id-ID')}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', marginBottom: '10px' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Menunggu Verifikasi (belum termasuk terbayar)</span>
+                    <strong style={{ color: Number(jamaah.pending_verifikasi || 0) > 0 ? 'var(--warning-color)' : 'var(--text-muted)', textAlign: 'right' }}>
+                      Rp {Number(jamaah.pending_verifikasi || 0).toLocaleString('id-ID')}
+                    </strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: 'var(--text-muted)' }}>Sisa Tagihan</span>
-                    <strong style={{ color: 'var(--danger-color)', fontSize: '1.1rem' }}>Rp {jamaah.sisa_tagihan.toLocaleString('id-ID')}</strong>
+                    <strong style={{ color: 'var(--danger-color)', fontSize: '1.1rem' }}>Rp {Number(jamaah.sisa_tagihan || 0).toLocaleString('id-ID')}</strong>
                 </div>
             </div>
             
-            <table className="data-table">
+            <table className="data-table travel-key-value-table">
                 <tbody>
-                    <tr><td width="30%">Paket</td><td>{paket ? (paket.name || paket.nama) : (jamaah.package_name || '-')}</td></tr>
+                    <tr><td width="40%">Paket</td><td>{paket ? (paket.name || paket.nama) : (jamaah.package_name || '-')}</td></tr>
                     <tr><td>Keberangkatan</td><td>{paket?.departure_date ? new Date(paket.departure_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : (jadwal?.tanggal_keberangkatan || '-')}</td></tr>
                 </tbody>
             </table>
@@ -455,10 +487,10 @@ export default function AdminDetailJamaah() {
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
             <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <FileText size={18} className="text-primary" /> Kelengkapan Dokumen
+                <FileText size={18} className="text-primary" /> Status Verifikasi Dokumen
             </h3>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span>Persentase:</span>
+                <span>Terverifikasi:</span>
                 {(() => {
                   const docProgress = documentService.calculateProgress(dokumen);
                   const percent = dokumen.length > 0 ? docProgress.persentase : Number(jamaah.dokumen_persentase || 0);
@@ -470,6 +502,9 @@ export default function AdminDetailJamaah() {
                 })()}
             </div>
         </div>
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: '-8px 0 16px' }}>
+            {documentStatusCounts.verified} terverifikasi · {documentStatusCounts.pending} menunggu · {documentStatusCounts.missing} belum diunggah · {documentStatusCounts.rejected} ditolak
+        </p>
         
         <div className="table-container">
             <table className="data-table">
@@ -485,7 +520,7 @@ export default function AdminDetailJamaah() {
                     {dokumen.map(doc => (
                         <tr key={doc.tipe}>
                             <td style={{ textTransform: 'capitalize' }}>{doc.tipe.replace('-', ' ')}</td>
-                            <td><span className={`status-badge ${getStatusBadgeClass(doc.status)}`}>{doc.status}</span></td>
+                            <td><span className={`status-badge ${getStatusBadgeClass(doc.status)}`}>{documentStatusLabel(doc.status)}</span></td>
                             <td>{doc.updated_at ? new Date(doc.updated_at).toLocaleDateString('id-ID') : '-'}</td>
                             <td>
                                 {doc.status === 'Menunggu Verifikasi' && (
@@ -579,7 +614,7 @@ export default function AdminDetailJamaah() {
         </div>
 
         <form onSubmit={handleSubmitTerm}>
-          <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '14px', marginBottom: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '14px', marginBottom: '14px' }}>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label" htmlFor="termNumber">
                 No. Termin <span style={{ color: '#ef4444' }}>*</span>
@@ -614,7 +649,7 @@ export default function AdminDetailJamaah() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '14px', marginBottom: '14px' }}>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label" htmlFor="termAmount">
                 Nominal Target (Rp) <span style={{ color: '#ef4444' }}>*</span>

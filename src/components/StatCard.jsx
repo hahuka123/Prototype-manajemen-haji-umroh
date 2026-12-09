@@ -7,6 +7,12 @@ export default function StatCard({
   icon, 
   variant = 'primary' 
 }) {
+  const iconElement = React.isValidElement(icon)
+    ? icon
+    : icon
+      ? React.createElement(icon, { size: 24, 'aria-hidden': true })
+      : null;
+
   return (
     <div className={`stat-card variant-${variant}`}>
       <div className="stat-info">
@@ -14,9 +20,9 @@ export default function StatCard({
         <span className="stat-value">{value}</span>
         {subtext && <span className="stat-subtext">{subtext}</span>}
       </div>
-      {icon && (
+      {iconElement && (
         <div className="stat-icon-wrapper">
-          {icon}
+          {iconElement}
         </div>
       )}
     </div>

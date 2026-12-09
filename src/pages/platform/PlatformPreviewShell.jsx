@@ -1,10 +1,20 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, Navigate, useNavigate } from 'react-router-dom';
 import { isPreviewModeEnabled } from '../../preview/platformPreviewMock';
-import { LayoutDashboard, Building2, ShieldAlert, ArrowLeft } from 'lucide-react';
+import { LayoutDashboard, Building2, ShieldAlert, ArrowLeft, Package, Users, Menu, X } from 'lucide-react';
 
 export default function PlatformPreviewShell() {
   const navigate = useNavigate();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
 
   // Tolak keras jika bukan development mode
   if (!isPreviewModeEnabled()) {
@@ -13,16 +23,29 @@ export default function PlatformPreviewShell() {
 
   return (
     <div className="app-layout">
-      <aside className="sidebar">
+      <aside id="preview-sidebar" className={`sidebar ${mobileMenuOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
           <div className="sidebar-logo">🕋</div>
           <div>
             <div className="sidebar-title">SAFAR</div>
             <div className="sidebar-subtitle">Preview Platform Admin</div>
           </div>
+          <button
+            type="button"
+            className="sidebar-close"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Tutup menu navigasi"
+          >
+            <X size={20} />
+          </button>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav
+          className="sidebar-nav"
+          onClick={(event) => {
+            if (event.target.closest('a')) setMobileMenuOpen(false);
+          }}
+        >
           <div className="sidebar-section-title">Preview UI (Mock)</div>
           <NavLink
             to="/platform-preview/dashboard"
@@ -38,6 +61,20 @@ export default function PlatformPreviewShell() {
             <Building2 size={19} />
             <span>Verifikasi Travel</span>
           </NavLink>
+          <NavLink
+            to="/platform-preview/paket"
+            className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+          >
+            <Package size={19} />
+            <span>Pengawasan Paket</span>
+          </NavLink>
+          <NavLink
+            to="/platform-preview/pengguna"
+            className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+          >
+            <Users size={19} />
+            <span>Manajemen Pengguna</span>
+          </NavLink>
         </nav>
 
         <div className="sidebar-footer">
@@ -47,8 +84,27 @@ export default function PlatformPreviewShell() {
         </div>
       </aside>
 
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          className="sidebar-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label="Tutup menu navigasi"
+        />
+      )}
+
       <div className="main-wrapper">
         <header className="top-navbar">
+          <button
+            type="button"
+            className="navbar-menu-button"
+            onClick={() => setMobileMenuOpen(open => !open)}
+            aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="preview-sidebar"
+          >
+            {mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}
+          </button>
           <div className="navbar-greeting">
             <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span>SAFAR — Mode Preview Platform Admin</span>

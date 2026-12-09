@@ -1,58 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import PaymentStatusBadge from '../../components/PaymentStatusBadge';
 import Modal from '../../components/Modal';
-import { Check, X, Eye, AlertCircle } from 'lucide-react';
+import { Check, X, Eye, AlertCircle, RefreshCw } from 'lucide-react';
 import { paymentService } from '../../services/paymentService';
-import { jamaahService } from '../../services/jamaahService';
-import { packageService } from '../../services/packageService';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function AdminVerifikasiPembayaran() {
-  const { user, travelId } = useAuth();
+  const { user } = useAuth();
   const [selectedTrx, setSelectedTrx] = useState(null);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [proofUrl, setProofUrl] = useState(null);
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState('');
   
   const [pendingList, setPendingList] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
+  const [processingId, setProcessingId] = useState(null);
 
   useEffect(() => {
       fetchData();
-  }, [travelId]);
+  }, []);
 
   const fetchData = async () => {
       try {
           setLoading(true);
+          setLoadError('');
           const payments = await paymentService.getPendingTransfers();
-          
-          // Hydrate with Jamaah and Package info
-          const pkgs = await packageService.getPackages({ travelId, requireTravelId: true });
-          const enriched = [];
-          for (const p of payments) {
-              let jName = '-';
-              let packageName = '-';
-              try {
-                const j = await jamaahService.getJamaahById(p.jamaah_id);
-                if (j) {
-                  jName = j.nama_lengkap || '-';
-                  if (j.paket_id) {
-                    const pkg = (pkgs || []).find(x => x.id === j.paket_id);
-                    if (pkg) packageName = pkg.nama || pkg.name || '-';
-                  }
-                }
-              } catch (e) {
-                // Abaikan jika jamaah tidak ditemukan
-              }
-              enriched.push({
-                  ...p,
-                  jamaah_name: jName,
-                  package_name: packageName
-              });
-          }
-          setPendingList(enriched);
+          setPendingList(payments || []);
       } catch (err) {
           console.error(err);
+          setLoadError(err.message || 'Gagal memuat antrean pembayaran.');
       } finally {
           setLoading(false);
       }
@@ -61,46 +41,66 @@ export default function AdminVerifikasiPembayaran() {
   const handleOpenPreview = async (trx) => {
     setSelectedTrx(trx);
     setProofUrl(null);
+    setProofError('');
+    setProofLoading(Boolean(trx.bukti_url));
     try {
       if (trx.bukti_url) {
         const url = await paymentService.getPaymentProofUrl(trx.bukti_url);
+        if (!url) throw new Error('Tautan bukti pembayaran tidak tersedia.');
         setProofUrl(url);
+      } else {
+        setProofError('Berkas bukti transfer belum tersedia.');
       }
     } catch (err) {
       console.error(err);
+      setProofError(err.message || 'Bukti transfer tidak dapat dimuat.');
+    } finally {
+      setProofLoading(false);
     }
   };
 
   async function handleVerify(trx) {
-    if (confirm(`Verifikasi pembayaran dari ${trx.jamaah_name} sebesar Rp ${trx.nominal.toLocaleString('id-ID')}?`)) {
-      try {
-          const adminId = user?.id || null;
-          await paymentService.verifyTransfer(trx.id, adminId, 'verified', '');
-          alert('Pembayaran berhasil diverifikasi! Dana telah sah masuk ke total terbayar.');
-          fetchData();
-      } catch (err) {
-          alert(err.message);
-      }
+    if (!window.confirm(`Verifikasi pembayaran dari ${trx.jamaah_name} sebesar Rp ${Number(trx.nominal || 0).toLocaleString('id-ID')}?`)) return;
+    setProcessingId(trx.id);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      await paymentService.verifyTransfer(trx.id, user?.id || null, 'verified', '');
+      setActionSuccess('Pembayaran terverifikasi dan telah diakui sebagai pembayaran sah.');
+      await fetchData();
+      setSelectedTrx(null);
+      setProofUrl(null);
+    } catch (err) {
+      console.error(err);
+      setActionError(err.message || 'Gagal memverifikasi pembayaran.');
+    } finally {
+      setProcessingId(null);
     }
   }
 
   async function handleRejectSubmit() {
     if (!rejectionReason.trim()) {
-      alert('Wajib mengisi alasan penolakan.');
+      setActionError('Alasan penolakan wajib diisi.');
       return;
     }
-    
+    if (!selectedTrx) return;
+
+    setProcessingId(selectedTrx.id);
+    setActionError('');
+    setActionSuccess('');
     try {
-        const adminId = user?.id || null;
-        await paymentService.verifyTransfer(selectedTrx.id, adminId, 'rejected', rejectionReason);
-        alert(`Pembayaran ditolak dengan alasan: "${rejectionReason}". Jamaah akan menerima notifikasi status ditolak.`);
-        setRejectModalOpen(false);
-        setRejectionReason('');
-        setSelectedTrx(null);
-        setProofUrl(null);
-        fetchData();
+      await paymentService.verifyTransfer(selectedTrx.id, user?.id || null, 'rejected', rejectionReason.trim());
+      setActionSuccess('Pembayaran ditolak. Status penolakan dan alasan akan ditampilkan kepada jamaah.');
+      await fetchData();
+      setRejectModalOpen(false);
+      setRejectionReason('');
+      setSelectedTrx(null);
+      setProofUrl(null);
     } catch (err) {
-        alert(err.message);
+      console.error(err);
+      setActionError(err.message || 'Gagal menolak pembayaran.');
+    } finally {
+      setProcessingId(null);
     }
   }
 
@@ -111,7 +111,21 @@ export default function AdminVerifikasiPembayaran() {
           <h1>Verifikasi Pembayaran Transfer Bank</h1>
           <p>Tinjau bukti struk transfer yang diajukan oleh jamaah sebelum diakui sebagai pembayaran sah.</p>
         </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={fetchData} disabled={loading}>
+          <RefreshCw size={16} className={loading ? 'spin' : ''} />
+          {loading ? 'Memuat...' : 'Muat Ulang'}
+        </button>
       </div>
+
+      {loadError && (
+        <div className="alert alert-error" role="alert">
+          <AlertCircle size={18} />
+          <span>{loadError}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={fetchData} disabled={loading}>Coba lagi</button>
+        </div>
+      )}
+      {actionError && <div className="alert alert-error" role="alert">{actionError}</div>}
+      {actionSuccess && <div className="alert alert-success" role="status">{actionSuccess}</div>}
 
       <div className="card">
         <div className="table-container">
@@ -130,9 +144,11 @@ export default function AdminVerifikasiPembayaran() {
             </thead>
             <tbody>
               {loading ? (
-                  <tr><td colSpan="8" style={{ textAlign: 'center' }}>Loading...</td></tr>
+                  <tr><td colSpan="8" style={{ textAlign: 'center', padding: '30px' }}>Memuat antrean verifikasi...</td></tr>
+              ) : loadError ? (
+                  <tr><td colSpan="8" style={{ textAlign: 'center', padding: '30px' }}>Antrean tidak dapat ditampilkan sampai pemuatan berhasil.</td></tr>
               ) : pendingList.length === 0 ? (
-                  <tr><td colSpan="8" style={{ textAlign: 'center' }}>Tidak ada transaksi yang menunggu verifikasi.</td></tr>
+                  <tr><td colSpan="8" style={{ textAlign: 'center', padding: '30px' }}>Tidak ada transaksi transfer yang menunggu verifikasi.</td></tr>
               ) : (
                   pendingList.map((trx) => (
                     <tr key={trx.id}>
@@ -151,6 +167,7 @@ export default function AdminVerifikasiPembayaran() {
                         <button 
                           className="btn btn-secondary btn-sm"
                           onClick={() => handleOpenPreview(trx)}
+                          disabled={processingId === trx.id}
                         >
                           <Eye size={14} /> Lihat Struk
                         </button>
@@ -160,15 +177,19 @@ export default function AdminVerifikasiPembayaran() {
                           <button 
                             className="btn btn-primary btn-sm"
                             onClick={() => handleVerify(trx)}
+                            disabled={processingId === trx.id}
                           >
-                            <Check size={14} /> Verifikasi
+                            <Check size={14} /> {processingId === trx.id ? 'Memproses...' : 'Verifikasi'}
                           </button>
                           <button 
                             className="btn btn-danger btn-sm"
                             onClick={() => {
                               setSelectedTrx(trx);
+                              setActionError('');
+                              setActionSuccess('');
                               setRejectModalOpen(true);
                             }}
+                            disabled={processingId === trx.id}
                           >
                             <X size={14} /> Tolak
                           </button>
@@ -192,23 +213,20 @@ export default function AdminVerifikasiPembayaran() {
         title="Pratinjau Bukti Struk Transfer"
         footer={(
           <>
-            <button className="btn btn-secondary" onClick={() => { setSelectedTrx(null); setProofUrl(null); }}>Tutup</button>
+            <button className="btn btn-secondary" onClick={() => { setSelectedTrx(null); setProofUrl(null); }} disabled={Boolean(processingId)}>Tutup</button>
             <button 
               className="btn btn-danger" 
-              onClick={() => setRejectModalOpen(true)}
+              onClick={() => { setActionError(''); setActionSuccess(''); setRejectModalOpen(true); }}
+              disabled={Boolean(processingId)}
             >
               Tolak Pembayaran
             </button>
             <button 
               className="btn btn-primary" 
-              onClick={() => {
-                const cur = selectedTrx;
-                setSelectedTrx(null);
-                setProofUrl(null);
-                handleVerify(cur);
-              }}
+              onClick={() => handleVerify(selectedTrx)}
+              disabled={Boolean(processingId)}
             >
-              Verifikasi Sekarang
+              {processingId ? 'Memproses...' : 'Verifikasi Sekarang'}
             </button>
           </>
         )}
@@ -217,20 +235,22 @@ export default function AdminVerifikasiPembayaran() {
           <div>
             <div style={{ marginBottom: '14px', fontSize: '0.88rem' }}>
               <div><strong>Jamaah:</strong> {selectedTrx.jamaah_name}</div>
-              <div><strong>Nominal:</strong> Rp {selectedTrx.nominal.toLocaleString('id-ID')}</div>
+              <div><strong>Nominal:</strong> Rp {Number(selectedTrx.nominal || 0).toLocaleString('id-ID')}</div>
               <div><strong>Bank Tujuan:</strong> {selectedTrx.bank_asal}</div>
               <div><strong>No. Referensi:</strong> {selectedTrx.no_referensi}</div>
             </div>
             <div style={{ textAlign: 'center', background: '#000', borderRadius: 'var(--radius-md)', padding: '10px' }}>
-              {proofUrl ? (
+              {proofLoading ? (
+                <div role="status" style={{ color: '#fff', padding: '50px' }}>Memuat bukti transfer...</div>
+              ) : proofError ? (
+                <div role="alert" style={{ color: '#fff', padding: '50px' }}>{proofError}</div>
+              ) : proofUrl ? (
                 <img 
                   src={proofUrl} 
                   alt="Bukti Transfer" 
                   style={{ maxWidth: '100%', maxHeight: '350px', borderRadius: '4px', objectFit: 'contain' }} 
                 />
-              ) : (
-                <div style={{ color: '#fff', padding: '50px' }}>Loading image...</div>
-              )}
+              ) : <div role="alert" style={{ color: '#fff', padding: '50px' }}>Berkas bukti transfer belum tersedia.</div>}
             </div>
           </div>
         )}
@@ -239,12 +259,14 @@ export default function AdminVerifikasiPembayaran() {
       {/* Modal Input Alasan Penolakan */}
       <Modal
         isOpen={rejectModalOpen}
-        onClose={() => setRejectModalOpen(false)}
+        onClose={() => !processingId && setRejectModalOpen(false)}
         title="Tolak Pembayaran Transfer"
         footer={(
           <>
-            <button className="btn btn-secondary" onClick={() => setRejectModalOpen(false)}>Batal</button>
-            <button className="btn btn-danger" onClick={handleRejectSubmit}>Konfirmasi Penolakan</button>
+            <button className="btn btn-secondary" onClick={() => setRejectModalOpen(false)} disabled={Boolean(processingId)}>Batal</button>
+            <button className="btn btn-danger" onClick={handleRejectSubmit} disabled={Boolean(processingId)}>
+              {processingId ? 'Memproses...' : 'Konfirmasi Penolakan'}
+            </button>
           </>
         )}
       >
@@ -258,6 +280,7 @@ export default function AdminVerifikasiPembayaran() {
               className="form-textarea"
               rows={4}
               placeholder="Contoh: Bukti transfer buram / nominal yang masuk ke rekening biro tidak sesuai / rekening tujuan salah."
+              aria-label="Alasan penolakan pembayaran"
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
             />

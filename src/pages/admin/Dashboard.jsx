@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import StatCard from '../../components/StatCard';
-import { Users, FileCheck, CheckCircle, Clock, Calendar, AlertTriangle, AlertCircle, TrendingUp, Info, BrainCircuit } from 'lucide-react';
+import { Users, FileCheck, CheckCircle, Clock, Calendar, AlertTriangle, AlertCircle, TrendingUp, Info, BrainCircuit, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { jamaahService } from '../../services/jamaahService';
-import { documentService } from '../../services/documentService';
 import { paymentService } from '../../services/paymentService';
 import { scheduleService } from '../../services/scheduleService';
 import { packageService } from '../../services/packageService';
@@ -26,88 +25,89 @@ export default function AdminDashboard() {
   const [paketMap, setPaketMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [mlStatus, setMlStatus] = useState({
     isReady: false,
     message: 'Model prediksi belum tersedia. Sistem menunggu dataset pembayaran yang memadai.'
   });
   const [riskPredictions, setRiskPredictions] = useState([]);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setLoadError('');
-        const [jamaahList, pendingDocs, pendingPays, schedules, pkgs, modelStat, predictions] = await Promise.all([
-          jamaahService.getJamaah(),
-          documentService.getPendingVerifications(),
-          paymentService.getPendingTransfers(),
-          scheduleService.getSchedules({ travelId, requireTravelId: true }),
-          packageService.getPackages({ travelId, requireTravelId: true }),
-          mlService.getModelStatus(),
-          mlService.getRiskPredictions()
-        ]);
-        
-        setMlStatus(modelStat);
-        setRiskPredictions(predictions || []);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError('');
+      const [jamaahList, pendingPays, schedules, pkgs, modelStat, predictions] = await Promise.all([
+        jamaahService.getJamaah(),
+        paymentService.getPendingTransfers(),
+        scheduleService.getSchedules({ travelId, requireTravelId: true }),
+        packageService.getPackages({ travelId, requireTravelId: true }),
+        mlService.getModelStatus(),
+        mlService.getRiskPredictions()
+      ]);
 
-        const pMap = {};
-        (pkgs || []).forEach(p => {
-          pMap[p.id] = p.name || p.nama;
-        });
-        setPaketMap(pMap);
+      setMlStatus(modelStat);
+      setRiskPredictions(predictions || []);
 
-        let active = 0, lunas = 0, cicilan = 0, belum = 0, docFull = 0;
-        (jamaahList || []).forEach(j => {
-          if ((j.status_keberangkatan || j.status) !== 'Selesai') active++;
-          if (j.status_pembayaran === 'Lunas') lunas++;
-          else if (j.status_pembayaran === 'Cicilan') cicilan++;
-          else belum++;
-          if (Number(j.dokumen_persentase || 0) === 100) docFull++;
-        });
+      const pMap = {};
+      (pkgs || []).forEach(p => {
+        pMap[p.id] = p.name || p.nama;
+      });
+      setPaketMap(pMap);
 
-        setMetrics({
-          totalJamaah: (jamaahList || []).length,
-          jamaahAktif: active,
-          dokumenLengkap: docFull,
-          totalLunas: lunas,
-          totalCicilan: cicilan,
-          totalBelumBayar: belum,
-          pendingVerifikasi: (pendingPays || []).length
-        });
+      let active = 0, lunas = 0, cicilan = 0, belum = 0, docFull = 0;
+      (jamaahList || []).forEach(j => {
+        if ((j.status_keberangkatan || j.status) !== 'Selesai') active++;
+        if (j.status_pembayaran === 'Lunas') lunas++;
+        else if (j.status_pembayaran === 'Cicilan') cicilan++;
+        else belum++;
+        if (Number(j.dokumen_persentase || 0) === 100) docFull++;
+      });
 
-        // Enrich pending payments (top 5)
-        const enriched = (pendingPays || []).slice(0, 5).map(p => {
-          const j = (jamaahList || []).find(x => x.id === p.jamaah_id);
-          const pkgId = p.package_id || (j && (j.paket_id || j.package_id));
-          return {
-            ...p,
-            jamaah_name: p.jamaah_name || (j ? j.nama_lengkap : '-'),
-            package_name: p.package_name || (pkgId ? pMap[pkgId] : '-')
-          };
-        });
-        setPendingPayments(enriched);
+      setMetrics({
+        totalJamaah: (jamaahList || []).length,
+        jamaahAktif: active,
+        dokumenLengkap: docFull,
+        totalLunas: lunas,
+        totalCicilan: cicilan,
+        totalBelumBayar: belum,
+        pendingVerifikasi: (pendingPays || []).length
+      });
 
-        // Find closest schedule
-        const todayStr = new Date().toISOString().split('T')[0];
-        const upcoming = (schedules || [])
-          .filter(s => (s.date || s.tanggal || s.tanggal_keberangkatan) >= todayStr)
-          .sort((a, b) => (a.date || a.tanggal || a.tanggal_keberangkatan).localeCompare(b.date || b.tanggal || b.tanggal_keberangkatan));
-          
-        if (upcoming.length > 0) {
-          setTerdekat(upcoming[0]);
-        } else if ((schedules || []).length > 0) {
-          setTerdekat(schedules[0]);
-        }
+      const enriched = (pendingPays || []).slice(0, 5).map(p => {
+        const j = (jamaahList || []).find(x => x.id === p.jamaah_id);
+        const pkgId = p.package_id || (j && (j.paket_id || j.package_id));
+        return {
+          ...p,
+          jamaah_name: p.jamaah_name || (j ? j.nama_lengkap : '-'),
+          package_name: p.package_name || (pkgId ? pMap[pkgId] : '-')
+        };
+      });
+      setPendingPayments(enriched);
 
-      } catch (err) {
-        console.error(err);
-        setLoadError(err.message || 'Gagal memuat metrik dashboard admin.');
-      } finally {
-        setLoading(false);
+      const todayStr = new Date().toISOString().split('T')[0];
+      const upcoming = (schedules || [])
+        .filter(s => (s.date || s.tanggal || s.tanggal_keberangkatan) >= todayStr)
+        .sort((a, b) => (a.date || a.tanggal || a.tanggal_keberangkatan).localeCompare(b.date || b.tanggal || b.tanggal_keberangkatan));
+
+      if (upcoming.length > 0) {
+        setTerdekat(upcoming[0]);
+      } else if ((schedules || []).length > 0) {
+        setTerdekat(schedules[0]);
+      } else {
+        setTerdekat(null);
       }
-    };
-    fetchData();
+      setHasLoaded(true);
+    } catch (err) {
+      console.error(err);
+      setLoadError(err.message || 'Gagal memuat metrik dashboard Travel.');
+    } finally {
+      setLoading(false);
+    }
   }, [travelId]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   return (
     <div>
@@ -135,7 +135,11 @@ export default function AdminDashboard() {
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={fetchData} disabled={loading}>
+            <RefreshCw size={16} className={loading ? 'spin' : ''} />
+            <span>{loading ? 'Memuat...' : 'Muat Ulang'}</span>
+          </button>
           <Link to="/travel/pembayaran/verifikasi" className="btn btn-accent btn-sm">
             <Clock size={16} />
             <span>Verifikasi Transfer ({metrics.pendingVerifikasi})</span>
@@ -158,12 +162,21 @@ export default function AdminDashboard() {
           color: '#b91c1c',
           fontSize: '0.9rem',
           marginBottom: '20px'
-        }}>
+        }} role="alert">
           <AlertCircle size={18} />
           <span>{loadError}</span>
+          {!hasLoaded && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={fetchData} disabled={loading}>
+              Coba lagi
+            </button>
+          )}
         </div>
       )}
 
+      {loading && !hasLoaded && <div className="card" role="status">Memuat ringkasan operasional Travel...</div>}
+
+      {hasLoaded && (
+      <>
       {/* Grid Statistik Utama */}
       <div className="grid-cols-4">
         <StatCard
@@ -174,9 +187,9 @@ export default function AdminDashboard() {
           variant="primary"
         />
         <StatCard
-          title="Kelengkapan Dokumen"
+          title="Dokumen Terverifikasi Lengkap"
           value={`${metrics.totalJamaah > 0 ? Math.round((metrics.dokumenLengkap / metrics.totalJamaah)*100) : 0}%`}
-          subtext={`${metrics.dokumenLengkap} dari ${metrics.totalJamaah} berkas lengkap`}
+          subtext={`${metrics.dokumenLengkap} dari ${metrics.totalJamaah} jamaah memiliki seluruh dokumen terverifikasi`}
           icon={<FileCheck size={24} />}
           variant="accent"
         />
@@ -384,6 +397,8 @@ export default function AdminDashboard() {
           </table>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

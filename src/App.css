@@ -1,1 +1,139 @@
-/* App specific styling if needed, core design system is in index.css */
+/* Role accents share the SAFAR palette while giving each portal a clear context. */
+.portal-platform {
+  --role-accent: #9a6b16;
+  --sidebar-active-start: #80570f;
+  --sidebar-active-end: #a3751a;
+}
+
+.portal-travel {
+  --role-accent: #0f766e;
+  --sidebar-active-start: #0b6257;
+  --sidebar-active-end: #0f8175;
+}
+
+.portal-travel .btn-primary {
+  background: var(--sidebar-active-start);
+  border-color: var(--sidebar-active-start);
+}
+
+.portal-travel .btn-primary:hover {
+  background: var(--sidebar-active-end);
+  border-color: var(--sidebar-active-end);
+}
+
+.portal-travel .stat-card.variant-primary::before {
+  background: var(--role-accent);
+}
+
+.portal-travel .stat-card.variant-primary .stat-icon-wrapper,
+.portal-travel .text-primary {
+  color: var(--role-accent);
+}
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+}
+
+.alert > span {
+  min-width: 0;
+  flex: 1;
+}
+
+.travel-package-actions {
+  flex-wrap: wrap;
+}
+
+.travel-key-value-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.travel-key-value-table td {
+  overflow-wrap: anywhere;
+}
+
+.alert-error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.alert-success {
+  color: #065f46;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.spin {
+  animation: safar-spin 0.8s linear infinite;
+}
+
+@keyframes safar-spin {
+  to { transform: rotate(360deg); }
+}
+
+.portal-jamaah {
+  --role-accent: #047857;
+  --sidebar-active-start: #047857;
+  --sidebar-active-end: #10a879;
+}
+
+.main-wrapper {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.page-content {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 24px;
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .page-content {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 700px) {
+  .page-content {
+    padding: 18px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .page-content {
+    padding: 16px 12px;
+  }
+
+  .top-navbar .navbar-user-menu {
+    gap: 5px !important;
+  }
+
+  .travel-filter-group {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .travel-filter-select {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .travel-schedule-card {
+    gap: 12px !important;
+    padding: 16px !important;
+  }
+}
