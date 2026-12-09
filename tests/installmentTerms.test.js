@@ -8,6 +8,7 @@ import {
   getJakartaCurrentDateStr,
   installmentService
 } from '../src/services/installmentService.js';
+import { canCreateInstallmentTerm } from '../src/pages/admin/installmentTermAccess.js';
 
 describe('Model Data & Logika Termin Cicilan (Haji & Umrah)', () => {
   const mockTerm = {
@@ -190,8 +191,27 @@ describe('Model Data & Logika Termin Cicilan (Haji & Umrah)', () => {
     });
   });
 
-  describe('3. Validasi Form Input Termin (Khusus Admin)', () => {
-    it('3.1 Data input valid: lolos validasi', () => {
+  describe('3. Hak Akses dan Validasi Form Input Termin', () => {
+    it('3.1 Role Travel dapat menambahkan termin', () => {
+      assert.equal(canCreateInstallmentTerm('travel'), true);
+    });
+
+    it('3.2 Role Jamaah tidak dapat menambahkan termin', () => {
+      assert.equal(canCreateInstallmentTerm('jamaah'), false);
+    });
+
+    it('3.3 Role Platform Admin tidak otomatis dapat menambahkan termin', () => {
+      assert.equal(canCreateInstallmentTerm('platform_admin'), false);
+    });
+
+    it('3.4 Role kosong atau tidak dikenal ditolak', () => {
+      assert.equal(canCreateInstallmentTerm(undefined), false);
+      assert.equal(canCreateInstallmentTerm(null), false);
+      assert.equal(canCreateInstallmentTerm(''), false);
+      assert.equal(canCreateInstallmentTerm('unknown'), false);
+    });
+
+    it('3.5 Data input valid: lolos validasi', () => {
       const validPayload = {
         jamaah_id: 'jamaah-uuid-001',
         term_number: 2,
@@ -204,7 +224,7 @@ describe('Model Data & Logika Termin Cicilan (Haji & Umrah)', () => {
       assert.equal(result.errors.length, 0);
     });
 
-    it('3.2 Data input dengan nominal <= 0 atau nomor termin <= 0: ditolak', () => {
+    it('3.6 Data input dengan nominal <= 0 atau nomor termin <= 0: ditolak', () => {
       const invalidPayload = {
         jamaah_id: 'jamaah-uuid-001',
         term_number: 0,

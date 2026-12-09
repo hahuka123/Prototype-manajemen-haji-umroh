@@ -5,6 +5,7 @@ import { documentService } from '../../services/documentService';
 import { packageService } from '../../services/packageService';
 import { scheduleService } from '../../services/scheduleService';
 import { installmentService, getJakartaCurrentDateStr, validateTermInput } from '../../services/installmentService';
+import { canCreateInstallmentTerm } from './installmentTermAccess';
 import PaymentStatusBadge from '../../components/PaymentStatusBadge';
 import Modal from '../../components/Modal';
 import { useAuth } from '../../hooks/useAuth';
@@ -25,6 +26,8 @@ export default function AdminDetailJamaah() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, profile, travelId } = useAuth();
+  const activeRole = profile?.role || user?.app_metadata?.role;
+  const canCreateTerms = canCreateInstallmentTerm(activeRole);
   const [jamaah, setJamaah] = useState(null);
   const [dokumen, setDokumen] = useState([]);
   const [terms, setTerms] = useState([]);
@@ -128,6 +131,8 @@ export default function AdminDetailJamaah() {
   }
 
   const handleOpenModal = () => {
+    if (!canCreateTerms) return;
+
     const nextNum = getNextTermNumber();
     setTermFormData({
       term_number: nextNum,
@@ -150,9 +155,8 @@ export default function AdminDetailJamaah() {
     if (e && e.preventDefault) e.preventDefault();
 
     // 1. Role Guard
-    const activeRole = profile?.role || user?.app_metadata?.role;
-    if (profile && activeRole && activeRole !== 'admin') {
-      setTermFormError('Hanya akun dengan peran Admin yang berwenang menambahkan termin cicilan.');
+    if (!canCreateInstallmentTerm(activeRole)) {
+      setTermFormError('Hanya pengguna Travel yang berwenang menambahkan termin cicilan.');
       return;
     }
 
@@ -401,17 +405,19 @@ export default function AdminDetailJamaah() {
             <span className="status-badge neutral" style={{ fontSize: '0.75rem' }}>
               {terms.filter(t => t.status === 'paid').length} dari {terms.length} Termin Lunas
             </span>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleOpenModal}
-              disabled={maxSchedulableAmount <= 0}
-              title={maxSchedulableAmount <= 0 ? 'Tagihan sudah lunas atau sudah terjadwal penuh' : 'Tambah jadwal termin cicilan'}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            >
-              <PlusCircle size={16} />
-              <span>Tambah Termin</span>
-            </button>
+            {canCreateTerms && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleOpenModal}
+                disabled={maxSchedulableAmount <= 0}
+                title={maxSchedulableAmount <= 0 ? 'Tagihan sudah lunas atau sudah terjadwal penuh' : 'Tambah jadwal termin cicilan'}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <PlusCircle size={16} />
+                <span>Tambah Termin</span>
+              </button>
+            )}
           </div>
         </div>
 
