@@ -42,6 +42,8 @@ import JamaahDokumen from './pages/jamaah/Dokumen';
 import JamaahPembayaran from './pages/jamaah/Pembayaran';
 import JamaahAjukanPembayaran from './pages/jamaah/AjukanPembayaran';
 import JamaahJadwal from './pages/jamaah/Jadwal';
+import JamaahMarketplace from './pages/jamaah/Marketplace';
+import JamaahPaketDetail from './pages/jamaah/PaketDetail';
 
 // Komponen penentu redirect awal berdasarkan role & status onboarding jamaah
 function RootRedirect() {
@@ -302,6 +304,8 @@ export default function App() {
             <Route path="pembayaran" element={<JamaahPembayaran />} />
             <Route path="pembayaran/ajukan" element={<JamaahAjukanPembayaran />} />
             <Route path="jadwal" element={<JamaahJadwal />} />
+            <Route path="marketplace" element={<JamaahMarketplace />} />
+            <Route path="marketplace/paket/:id" element={<JamaahPaketDetail />} />
           </Route>
 
           {/* Fallback Catch-all (termasuk rute /admin lama) */}

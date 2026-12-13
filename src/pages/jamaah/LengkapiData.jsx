@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../services/supabase';
 import { jamaahService } from '../../services/jamaahService';
@@ -22,6 +22,8 @@ import {
 export default function JamaahLengkapiData() {
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedPackageId = searchParams.get('packageId');
 
   const [packagesList, setPackagesList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,6 +63,13 @@ export default function JamaahLengkapiData() {
             if (status.data.passport_number) setPassportNumber(status.data.passport_number);
           }
         }
+        const preselectedPackageId = requestedPackageId || null;
+        if (preselectedPackageId) {
+          const selected = (data || []).find(pkg => pkg.id === preselectedPackageId);
+          if (selected && !selected.is_penuh) {
+            setPackageId(preselectedPackageId);
+          }
+        }
       } catch (err) {
         console.error('Error saat fetch packages:', err);
       } finally {
@@ -69,7 +78,7 @@ export default function JamaahLengkapiData() {
     }
 
     fetchPackages();
-  }, [profile?.id, user?.id]);
+  }, [profile?.id, user?.id, requestedPackageId]);
 
   async function handleSubmit(e) {
     e.preventDefault();

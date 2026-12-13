@@ -102,6 +102,7 @@ export default function JamaahJadwal() {
 
   const packageName = packageData.name || packageData.nama || 'Paket Perjalanan';
   const depDate = packageData.departure_date || packageData.tanggal_keberangkatan;
+  const returnDate = packageData.return_date || packageData.tanggal_kepulangan;
   const durationDays = packageData.duration || packageData.durasi_hari || '-';
 
   return (
@@ -132,6 +133,12 @@ export default function JamaahJadwal() {
                 <Clock size={15} color="#6ee7b7" />
                 Durasi: <strong>{durationDays} Hari</strong>
               </span>
+              {returnDate && (
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Calendar size={15} color="#6ee7b7" />
+                  Kepulangan: <strong>{new Date(returnDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</strong>
+                </span>
+              )}
             </div>
           </div>
 

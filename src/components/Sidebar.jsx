@@ -14,7 +14,8 @@ import {
   UserCircle2, 
   Send,
   Building2,
-  ShieldCheck
+  ShieldCheck,
+  ShoppingBag
 } from 'lucide-react';
 
 export default function Sidebar({ mobileOpen = false, onClose }) {
@@ -180,6 +181,14 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
             >
               <LayoutDashboard size={19} />
               <span>Dashboard Saya</span>
+            </NavLink>
+
+            <NavLink
+              to="/jamaah/marketplace"
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <ShoppingBag size={19} />
+              <span>Marketplace Paket</span>
             </NavLink>
 
             <NavLink 

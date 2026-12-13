@@ -275,6 +275,40 @@ export function AuthProvider({ children }) {
     };
   }
 
+  // Login via Google OAuth. Role tetap diambil dari public.profiles,
+  // bukan dari metadata Google. Pengguna baru otomatis menjadi Jamaah.
+  async function loginWithGoogle(redirectPath = '/login') {
+    if (!isConfigured) {
+      throw new Error('Konfigurasi Supabase belum lengkap di .env. Harap periksa VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY.');
+    }
+
+    if (localStorage.getItem('demo_auth_user')) {
+      localStorage.removeItem('demo_auth_user');
+      clearAuthState();
+    }
+
+    const safeRedirectPath =
+      typeof redirectPath === 'string' &&
+      redirectPath.startsWith('/') &&
+      !redirectPath.startsWith('//')
+        ? redirectPath
+        : '/login';
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}${safeRedirectPath}`,
+        queryParams: {
+          prompt: 'select_account'
+        }
+      }
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Gagal memulai login dengan Google.');
+    }
+  }
+
   // Register riil via Supabase Auth
   async function register(email, password, fullName, phone) {
     if (!isConfigured) {
@@ -376,6 +410,7 @@ export function AuthProvider({ children }) {
     isDemo,
     isDemoAllowed,
     login,
+    loginWithGoogle,
     register,
     logout,
     demoLogin,

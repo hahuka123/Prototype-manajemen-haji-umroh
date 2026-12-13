@@ -1,0 +1,147 @@
+# Panduan Google Login & Provisioning Role SAFAR
+
+Dokumen ini menjelaskan cara mengaktifkan login Google dan cara memberikan role
+akun pada prototype SAFAR. Database aktif: project Supabase **safar hajj**
+(`damfaijgeewuztuaalzc`).
+
+> **Status 13 Desember 2026:** kode tombol Google di aplikasi sudah siap, tetapi
+> provider Google **belum aktif** di project Supabase. Uji langsung ke endpoint
+> OAuth mengembalikan:
+>
+> ```json
+> {"code":400,"error_code":"validation_failed","msg":"Unsupported provider: provider is not enabled"}
+> ```
+>
+> Artinya langkah pada bagian 2 di bawah belum dijalankan. Login Google baru bisa
+> dipakai setelah provider diaktifkan dan redirect URL didaftarkan.
+
+---
+
+## 1. Prinsip keamanan role
+
+Role **tidak pernah** diambil dari metadata Google atau input browser. Setelah
+login berhasil, aplikasi membaca `public.profiles.role`. Semua akun baru
+(termasuk lewat Google) otomatis menjadi `jamaah`.
+
+| Role | Cara mendapatkannya |
+|---|---|
+| `jamaah` | Otomatis saat daftar email atau pertama kali login Google |
+| `travel` | Platform Admin memanggil RPC `admin_grant_travel_role(user_id)` |
+| `kemenhaj_verifier` | Platform Admin memanggil RPC `admin_grant_verifier_role(user_id, 'Nama Instansi')` |
+| `platform_admin` | Bootstrap manual sekali lewat SQL Editor |
+
+Verifikator hanya dapat melihat izin travel, keputusan verifikasi, dan dokumen
+legal travel. Verifikator **tidak** dapat melihat profil jamaah, order, dokumen
+jamaah, pembayaran, atau rekening travel.
+
+Platform Admin dapat membaca data untuk pengawasan, tetapi **tidak** memiliki
+policy untuk mengubah status izin menjadi `verified`. Status itu hanya diberikan
+oleh verifikator.
+
+---
+
+## 2. Mengaktifkan Google Provider di Supabase
+
+1. Buka [Google Cloud Console](https://console.cloud.google.com/apis/credentials).
+2. Buat **OAuth client ID** tipe **Web application**.
+3. Tambahkan **Authorized redirect URI**:
+   ```
+   https://damfaijgeewuztuaalzc.supabase.co/auth/v1/callback
+   ```
+4. Buka dashboard Supabase -> **Authentication** -> **Providers** -> **Google**.
+5. Isi **Client ID** dan **Client Secret** dari Google Cloud, lalu aktifkan provider.
+6. Buka **Authentication** -> **URL Configuration**:
+   - **Site URL**: `http://localhost:5173`
+   - **Redirect URLs**:
+     ```
+     http://localhost:5173/**
+     https://domain-prototype-anda.vercel.app/**
+     ```
+     (tambahkan domain produksi jika sudah ada)
+
+Tanpa allowlist redirect, Supabase akan menolak `redirectTo` dari aplikasi.
+
+---
+
+## 3. Alur login Google di aplikasi
+
+Tombol **Masuk dengan Google** sudah tersedia di halaman login. Alurnya:
+
+1. `supabase.auth.signInWithOAuth({ provider: 'google' })`.
+2. Pengguna memilih akun Google.
+3. Supabase mengembalikan sesi ke halaman aplikasi.
+4. `onAuthStateChange` memuat profil dari `public.profiles`.
+5. Aplikasi mengarahkan pengguna sesuai role:
+   - `platform_admin` -> `/platform`
+   - `travel` -> `/travel`
+   - `jamaah` -> `/jamaah`
+   - `kemenhaj_verifier` -> portal verifikator (dibangun pada tahap UI berikutnya)
+
+Kalau profil belum ada, akses ditolak dan pengguna diminta menghubungi admin.
+Ini disengaja agar OAuth tidak pernah memberi akses tanpa profil tepercaya.
+
+---
+
+## 4. Membuat akun dan memberikan role
+
+### 4.1 Akun Jamaah
+
+Pengguna cukup klik **Masuk dengan Google** atau daftar email. Trigger database
+membuat baris `profiles` dengan role `jamaah`.
+
+### 4.2 Akun Travel
+
+1. Pemilik travel login sekali (Google/email) agar akun dan profilnya dibuat.
+2. Platform Admin membuka aplikasi dan memanggil RPC:
+   ```sql
+   select public.admin_grant_travel_role('UUID_AKUN_TRAVEL');
+   ```
+3. Travel melengkapi profil travel dan mengajukan izin PPIU/PIHK.
+
+### 4.3 Akun Verifikator Kemenhaj/Kemenag
+
+1. Verifikator login sekali agar profilnya dibuat.
+2. Platform Admin memanggil:
+   ```sql
+   select public.admin_grant_verifier_role(
+     'UUID_AKUN_VERIFIKATOR',
+     'Kemenag Kota Malang'
+   );
+   ```
+3. Untuk mencabut:
+   ```sql
+   select public.admin_revoke_verifier_role('UUID_AKUN_VERIFIKATOR');
+   ```
+
+### 4.4 Bootstrap Platform Admin pertama
+
+Role `platform_admin` tidak dapat diberikan dari aplikasi. Lakukan sekali lewat
+**SQL Editor** Supabase setelah akun admin login pertama kali:
+
+```sql
+-- Cari akun
+select id, email from auth.users where email = 'admin@safar.id';
+
+-- Angkat menjadi platform admin
+update public.profiles
+set role = 'platform_admin'
+where id = 'UUID_AKUN_ADMIN';
+```
+
+Trigger database mengizinkan perubahan ini hanya untuk sesi `postgres`
+(SQL Editor). Setelah itu, seluruh provisioning role lain dapat dilakukan dari
+aplikasi oleh Platform Admin.
+
+---
+
+## 5. Menguji login Google
+
+Checklist:
+
+- [ ] Google provider aktif di Supabase.
+- [ ] Redirect URI Google Cloud sama persis dengan callback Supabase.
+- [ ] Site URL dan Redirect URLs Supabase sudah diisi.
+- [ ] Login Google menghasilkan baris baru di `public.profiles` dengan role `jamaah`.
+- [ ] Login akun travel/verifier diarahkan ke portal yang benar.
+- [ ] Akun verifikator tidak dapat membuka halaman order/dokumen/pembayaran.
+- [ ] Platform Admin tidak dapat menekan aksi "verifikasi izin".

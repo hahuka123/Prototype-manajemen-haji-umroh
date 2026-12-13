@@ -10,6 +10,7 @@ import {
   verifyReminderAuthorizationContext,
   buildReminderExecutionSummary
 } from '../src/services/notificationService.js';
+import { resolveMigrationPath } from './helpers/migrationPath.js';
 import { getJakartaCurrentDateStr } from '../src/services/installmentService.js';
 
 describe('Uji Logika Pengingat Termin Cicilan & Scheduler (Tahap 5 & 5.2)', () => {
@@ -302,9 +303,8 @@ describe('Uji Logika Pengingat Termin Cicilan & Scheduler (Tahap 5 & 5.2)', () =
   });
 
   describe('9. Uji Statis Integritas Skrip Migrasi SQL Tahap 5.2', () => {
-    const migrationPath = path.resolve(
-      process.cwd(),
-      'supabase/migrations/20261025100000_create_installment_reminder_function.sql'
+    const migrationPath = resolveMigrationPath(
+      '20261025100000_create_installment_reminder_function.sql'
     );
     const sqlContent = fs.readFileSync(migrationPath, 'utf8');
 

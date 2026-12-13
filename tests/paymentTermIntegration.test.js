@@ -5,10 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { paymentService } from '../src/services/paymentService.js';
 import { calculateTermStatus } from '../src/services/installmentService.js';
+import { resolveMigrationPath } from './helpers/migrationPath.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const MIGRATION_PATH = path.resolve(__dirname, '../supabase/migrations/20261101120000_create_payment_term_integrity_trigger.sql');
+const MIGRATION_PATH = resolveMigrationPath('20261101120000_create_payment_term_integrity_trigger.sql');
 
 describe('ML Stage 2.5 — Final Fix Validasi Alokasi Pembayaran', () => {
 

@@ -14,6 +14,7 @@ import {
 } from '../src/services/notificationService.js';
 import { documentService } from '../src/services/documentService.js';
 import { paymentService } from '../src/services/paymentService.js';
+import { resolveMigrationPath } from './helpers/migrationPath.js';
 
 describe('Model Data & Layanan Notifikasi In-App (Haji & Umrah)', () => {
   const mockTermUnpaid = {
@@ -580,9 +581,8 @@ describe('Model Data & Layanan Notifikasi In-App (Haji & Umrah)', () => {
   });
 
   describe('11. Uji Statis Integritas Skrip Migrasi SQL (20261030100000)', () => {
-    const migrationFilePath = path.resolve(
-      process.cwd(),
-      'supabase/migrations/20261030100000_update_notifications_constraint_and_secure_notify_admins.sql'
+    const migrationFilePath = resolveMigrationPath(
+      '20261030100000_update_notifications_constraint_and_secure_notify_admins.sql'
     );
 
     it('11.1 File migrasi pembaruan constraint & keamanan notify_admins tersedia di repositori', () => {

@@ -2,9 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-
-// ========================================================
-// Simulator Evaluasi Kebijakan RLS & Trigger Tabel public.jamaah
+import { resolveMigrationPath } from './helpers/migrationPath.js';
 // ========================================================
 
 /**
@@ -297,7 +295,7 @@ describe('Audit & Implementasi RLS Onboarding Jamaah', () => {
   // SKENARIO 7: Uji Integritas Statis Skrip Migrasi SQL Lokal
   // ========================================================
   describe('5. Uji Integritas Statis Skrip Migrasi SQL (20261116143000)', () => {
-    const migrationPath = path.resolve('supabase/migrations/20261116143000_add_jamaah_onboarding_rls_policies.sql');
+    const migrationPath = resolveMigrationPath('20261116143000_add_jamaah_onboarding_rls_policies.sql');
     let sqlContent = '';
 
     it('5.1 Berkas migrasi lokal tersedia dan tidak kosong', () => {
