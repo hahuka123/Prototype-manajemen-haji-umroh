@@ -21,7 +21,7 @@ import { jamaahService } from '../../services/jamaahService';
 import { packageService } from '../../services/packageService';
 
 export default function JamaahProfil() {
-  const { profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const [jamaah, setJamaah] = useState(null);
   const [paket, setPaket] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -147,17 +147,124 @@ export default function JamaahProfil() {
     }
   };
 
+  const handleSaveAccount = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const cleanName = fullName.trim();
+    if (!cleanName || cleanName.length < 2) {
+      setErrorMsg('Nama lengkap wajib diisi minimal 2 karakter.');
+      return;
+    }
+
+    const cleanPhone = phone.trim();
+    if (!cleanPhone) {
+      setErrorMsg('Nomor telepon / WhatsApp wajib diisi.');
+      return;
+    }
+    const phoneDigits = cleanPhone.replace(/[\s-]/g, '');
+    if (!/^[0-9+]{9,16}$/.test(phoneDigits)) {
+      setErrorMsg('Nomor telepon harus terdiri dari 9 hingga 16 digit angka.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const res = await jamaahService.updateMyProfile({
+        profile_id: profile?.id,
+        nama_lengkap: cleanName,
+        no_telepon: cleanPhone,
+      });
+
+      if (refreshProfile) {
+        try {
+          await refreshProfile();
+        } catch (refreshErr) {
+          console.warn('Gagal refresh profile auth:', refreshErr);
+        }
+      }
+
+      await fetchData();
+      setSuccessMsg(res?.message || 'Profil akun berhasil diperbarui.');
+      setIsEditing(false);
+    } catch (err) {
+      console.error(err);
+      setErrorMsg(err.message || 'Gagal menyimpan profil akun.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (loading) return <div className="p-8 text-center">Loading...</div>;
 
   if (!jamaah) {
     return (
       <div style={{ maxWidth: '780px', margin: '0 auto', paddingBottom: '40px' }}>
-        <div className="page-header">
+        <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
           <div className="page-header-title">
             <h1>Profil Saya</h1>
-            <p>Informasi akun dan data jamaah Anda.</p>
+            <p>Kelola informasi akun Anda. Data kependudukan diminta saat memesan paket.</p>
           </div>
+
+          {!isEditing ? (
+            <button
+              type="button"
+              onClick={enterEditMode}
+              className="btn btn-primary btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+            >
+              <Edit3 size={16} />
+              <span>Edit Profil</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="btn btn-secondary btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+            >
+              <X size={16} />
+              <span>Batal</span>
+            </button>
+          )}
         </div>
+
+        {successMsg && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '14px 18px',
+            background: '#ecfdf5',
+            border: '1px solid #a7f3d0',
+            borderRadius: 'var(--radius-lg)',
+            color: '#065f46',
+            fontSize: '0.92rem',
+            marginBottom: '20px'
+          }}>
+            <CheckCircle2 size={20} style={{ flexShrink: 0 }} />
+            <span>{successMsg}</span>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '14px 18px',
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderRadius: 'var(--radius-lg)',
+            color: '#b91c1c',
+            fontSize: '0.92rem',
+            marginBottom: '20px'
+          }}>
+            <AlertCircle size={20} style={{ flexShrink: 0 }} />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
         <div className="card" style={{ padding: '28px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px', paddingBottom: '20px', borderBottom: '1px solid var(--border-color)', flexWrap: 'wrap' }}>
@@ -176,58 +283,159 @@ export default function JamaahProfil() {
             </div>
             <div>
               <h2 style={{ fontSize: '1.35rem', marginBottom: '4px' }}>
-                {profile?.full_name || 'Jamaah'}
+                {isEditing ? (fullName || 'Edit Profil') : (profile?.full_name || 'Jamaah')}
               </h2>
               <span className="status-badge pending">Akun Jamaah</span>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', padding: '22px 0' }}>
-            <div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Nama Akun</div>
-              <div style={{ fontWeight: 600 }}>{profile?.full_name || '-'}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Nomor Telepon</div>
-              <div style={{ fontWeight: 600 }}>{profile?.phone || 'Belum diisi'}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>NIK</div>
-              <div style={{ fontWeight: 600 }}>Diminta saat memesan paket</div>
-            </div>
-            <div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Paket</div>
-              <div style={{ fontWeight: 600 }}>Belum dipilih</div>
-            </div>
-          </div>
+          {isEditing ? (
+            <form onSubmit={handleSaveAccount} style={{ paddingTop: '22px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="accountFullName">
+                    Nama Lengkap <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <input
+                    id="accountFullName"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="form-input"
+                    placeholder="Nama lengkap Anda"
+                    disabled={submitting}
+                  />
+                </div>
 
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            padding: '16px 18px',
-            background: '#eff6ff',
-            border: '1px solid #bfdbfe',
-            borderRadius: 'var(--radius-lg)',
-            color: '#1e40af',
-            fontSize: '0.88rem',
-            marginBottom: '20px'
-          }}>
-            <AlertCircle size={20} style={{ flexShrink: 0 }} />
-            <div>
-              Data kependudukan (NIK), paspor, dan alamat akan diminta saat Anda membuat
-              pesanan paket. Login tidak memerlukan data tersebut.
-            </div>
-          </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="accountPhone">
+                    Nomor Telepon / WhatsApp <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <input
+                    id="accountPhone"
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="form-input"
+                    placeholder="Contoh: 081234567890"
+                    disabled={submitting}
+                  />
+                </div>
 
-          <Link
-            to="/jamaah/marketplace"
-            className="btn btn-primary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-          >
-            <ShoppingBag size={18} />
-            <span>Cari Paket Haji & Umrah</span>
-          </Link>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="accountEmail">
+                    Email Akun
+                  </label>
+                  <input
+                    id="accountEmail"
+                    type="email"
+                    value={user?.email || '-'}
+                    className="form-input"
+                    disabled
+                    readOnly
+                    style={{ background: '#f8fafc', cursor: 'not-allowed', color: 'var(--text-muted)' }}
+                  />
+                  <span className="form-helper" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    Email mengikuti akun Google yang digunakan untuk login.
+                  </span>
+                </div>
+              </div>
+
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '16px 18px',
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                borderRadius: 'var(--radius-lg)',
+                color: '#1e40af',
+                fontSize: '0.88rem',
+                margin: '20px 0'
+              }}>
+                <AlertCircle size={20} style={{ flexShrink: 0 }} />
+                <div>
+                  NIK, paspor, alamat, jenis kelamin, dan tanggal lahir tidak perlu diisi
+                  sekarang. Data itu diminta saat Anda membuat pesanan paket.
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn btn-primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                >
+                  <Save size={18} />
+                  <span>{submitting ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  disabled={submitting}
+                  className="btn btn-secondary"
+                >
+                  Batal
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', padding: '22px 0' }}>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Nama Akun</div>
+                  <div style={{ fontWeight: 600 }}>{profile?.full_name || '-'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Nomor Telepon</div>
+                  <div style={{ fontWeight: 600 }}>{profile?.phone || 'Belum diisi'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Email Akun</div>
+                  <div style={{ fontWeight: 600, wordBreak: 'break-word' }}>{user?.email || '-'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>NIK</div>
+                  <div style={{ fontWeight: 600 }}>Diminta saat memesan paket</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Paket</div>
+                  <div style={{ fontWeight: 600 }}>Belum dipilih</div>
+                </div>
+              </div>
+
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '16px 18px',
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                borderRadius: 'var(--radius-lg)',
+                color: '#1e40af',
+                fontSize: '0.88rem',
+                marginBottom: '20px'
+              }}>
+                <AlertCircle size={20} style={{ flexShrink: 0 }} />
+                <div>
+                  Data kependudukan (NIK), paspor, dan alamat akan diminta saat Anda membuat
+                  pesanan paket. Login tidak memerlukan data tersebut.
+                </div>
+              </div>
+
+              <Link
+                to="/jamaah/marketplace"
+                className="btn btn-primary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+              >
+                <ShoppingBag size={18} />
+                <span>Cari Paket Haji & Umrah</span>
+              </Link>
+            </>
+          )}
         </div>
       </div>
     );

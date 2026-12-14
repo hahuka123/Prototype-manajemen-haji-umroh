@@ -491,7 +491,9 @@ export const jamaahService = {
       return { success: true, message: 'Profil berhasil diperbarui (Mode Demo).' };
     }
 
-    // 4. Cari baris jamaah yang mengikat pada profile_id = authUid
+    // 4. Cari baris jamaah yang mengikat pada profile_id = authUid.
+    //    Baris ini opsional: akun baru boleh mengubah profil akun (nama & telepon)
+    //    sebelum memesan paket. Data kependudukan menyusul saat booking.
     const { data: existingJamaah, error: findErr } = await supabase
       .from('jamaah')
       .select('id, profile_id')
@@ -500,9 +502,6 @@ export const jamaahService = {
 
     if (findErr) {
       throw new Error(`Gagal memverifikasi data jamaah: ${findErr.message}`);
-    }
-    if (!existingJamaah?.id) {
-      throw new Error('Data jamaah belum terdaftar di sistem.');
     }
 
     // 5. Langkah 1: Update tabel public.profiles (full_name, phone)
@@ -515,27 +514,39 @@ export const jamaahService = {
       throw new Error(`Gagal memperbarui profil pengguna: ${profileErr.message}`);
     }
 
-    // 6. Langkah 2: Update tabel public.jamaah (phone, address, passport_number, gender, birth_date)
-    const { data: updatedJamaah, error: jamaahErr } = await supabase
-      .from('jamaah')
-      .update(jamaahData)
-      .eq('id', existingJamaah.id)
-      .eq('profile_id', authUid)
-      .select()
-      .single();
+    // 6. Langkah 2: Jika baris jamaah sudah ada, update data administratifnya.
+    if (existingJamaah?.id && Object.keys(jamaahData).length > 0) {
+      const { data: updatedJamaah, error: jamaahErr } = await supabase
+        .from('jamaah')
+        .update(jamaahData)
+        .eq('id', existingJamaah.id)
+        .eq('profile_id', authUid)
+        .select()
+        .single();
 
-    if (jamaahErr) {
-      // Penanganan kegagalan parsial jika profiles berhasil tetapi jamaah gagal
-      console.error('[jamaahService] Kegagalan parsial update profil jamaah:', jamaahErr.message);
-      throw new Error(
-        `Peringatan: Nama profil akun berhasil disimpan, namun data administratif jamaah gagal diperbarui: ${jamaahErr.message}`
-      );
+      if (jamaahErr) {
+        // Penanganan kegagalan parsial jika profiles berhasil tetapi jamaah gagal
+        console.error('[jamaahService] Kegagalan parsial update profil jamaah:', jamaahErr.message);
+        throw new Error(
+          `Peringatan: Nama profil akun berhasil disimpan, namun data administratif jamaah gagal diperbarui: ${jamaahErr.message}`
+        );
+      }
+
+      return {
+        success: true,
+        data: updatedJamaah,
+        administrativeSaved: true,
+        message: 'Profil data jamaah berhasil diperbarui.'
+      };
     }
 
+    // 7. Akun belum punya baris jamaah (belum pernah memesan).
+    //    Profil akun tetap tersimpan; data NIK/paspor/alamat diminta saat booking.
     return {
       success: true,
-      data: updatedJamaah,
-      message: 'Profil data jamaah berhasil diperbarui.'
+      data: null,
+      administrativeSaved: false,
+      message: 'Profil akun berhasil diperbarui. Data NIK, paspor, dan alamat akan dilengkapi saat Anda memesan paket.'
     };
   },
 
