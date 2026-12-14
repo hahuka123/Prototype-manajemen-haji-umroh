@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 export default function JamaahLengkapiData() {
-  const { user, profile, logout } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedPackageId = searchParams.get('packageId');
@@ -131,7 +131,7 @@ export default function JamaahLengkapiData() {
       };
 
       await jamaahService.saveOnboardingData(payload);
-      alert('Pendaftaran data jamaah & pemilihan paket berhasil disimpan!');
+      alert('Pesanan berhasil dibuat! Data jamaah sudah tersimpan dan paket yang Anda pilih tercatat.');
       navigate('/jamaah/dashboard', { replace: true });
     } catch (err) {
       console.error(err);
@@ -184,13 +184,14 @@ export default function JamaahLengkapiData() {
             </div>
             <div>
               <div style={{ fontSize: '0.85rem', color: '#a7f3d0', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>
-                Langkah Awal Pendaftaran
+                Konfirmasi Pemesanan
               </div>
               <h1 style={{ color: '#fff', fontSize: '1.6rem', margin: '4px 0 6px' }}>
-                Lengkapi Data & Pilih Paket Ibadah
+                Data Jamaah & Paket yang Dipesan
               </h1>
               <p style={{ color: 'rgba(255, 255, 255, 0.85)', fontSize: '0.9rem', margin: 0 }}>
-                Ahlan wa Sahlan, <strong>{profile?.full_name || 'Jamaah'}</strong>! Silakan lengkapi data identitas Anda untuk mengaktifkan portal jamaah.
+                Ahlan wa Sahlan, <strong>{profile?.full_name || 'Jamaah'}</strong>! Data identitas di bawah
+                hanya digunakan untuk memproses pesanan paket, bukan untuk login.
               </p>
             </div>
           </div>
@@ -218,7 +219,7 @@ export default function JamaahLengkapiData() {
         <div className="card" style={{ padding: '32px' }}>
           <form onSubmit={handleSubmit}>
             <h3 style={{ fontSize: '1.2rem', marginBottom: '20px', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px' }}>
-              1. Identitas Kependudukan & Pribadi
+              1. Identitas Jamaah untuk Pemesanan
             </h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginBottom: '24px' }}>
@@ -316,7 +317,7 @@ export default function JamaahLengkapiData() {
             </div>
 
             <h3 style={{ fontSize: '1.2rem', marginBottom: '20px', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px' }}>
-              2. Pilih Paket Perjalanan Ibadah
+              2. Paket Perjalanan yang Dipesan
             </h3>
 
             {/* Dropdown Pemilihan Paket sesuai panduan */}
@@ -432,9 +433,9 @@ export default function JamaahLengkapiData() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => logout()}
+                onClick={() => navigate('/jamaah/marketplace')}
               >
-                Keluar
+                Kembali ke Marketplace
               </button>
 
               <button
@@ -443,7 +444,7 @@ export default function JamaahLengkapiData() {
                 className="btn btn-primary"
                 style={{ display: 'inline-flex', gap: '8px', alignItems: 'center', padding: '12px 28px', fontSize: '1rem' }}
               >
-                <span>{submitting ? 'Menyimpan...' : 'Simpan & Lanjutkan ke Dashboard'}</span>
+                <span>{submitting ? 'Menyimpan...' : 'Simpan Data & Buat Pesanan'}</span>
                 <ArrowRight size={18} />
               </button>
             </div>

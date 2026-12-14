@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { 
   User, 
@@ -13,7 +14,8 @@ import {
   CheckCircle2, 
   Calendar, 
   FileText,
-  Lock
+  Lock,
+  ShoppingBag
 } from 'lucide-react';
 import { jamaahService } from '../../services/jamaahService';
 import { packageService } from '../../services/packageService';
@@ -146,7 +148,90 @@ export default function JamaahProfil() {
   };
 
   if (loading) return <div className="p-8 text-center">Loading...</div>;
-  if (!jamaah) return <div className="p-8 text-center">Data Jamaah tidak ditemukan.</div>;
+
+  if (!jamaah) {
+    return (
+      <div style={{ maxWidth: '780px', margin: '0 auto', paddingBottom: '40px' }}>
+        <div className="page-header">
+          <div className="page-header-title">
+            <h1>Profil Saya</h1>
+            <p>Informasi akun dan data jamaah Anda.</p>
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: '28px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', paddingBottom: '20px', borderBottom: '1px solid var(--border-color)', flexWrap: 'wrap' }}>
+            <div style={{
+              width: '64px',
+              height: '64px',
+              borderRadius: '50%',
+              background: 'linear-gradient(135deg, var(--primary-700), var(--primary-500))',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
+            }}>
+              <User size={32} />
+            </div>
+            <div>
+              <h2 style={{ fontSize: '1.35rem', marginBottom: '4px' }}>
+                {profile?.full_name || 'Jamaah'}
+              </h2>
+              <span className="status-badge pending">Akun Jamaah</span>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', padding: '22px 0' }}>
+            <div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Nama Akun</div>
+              <div style={{ fontWeight: 600 }}>{profile?.full_name || '-'}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Nomor Telepon</div>
+              <div style={{ fontWeight: 600 }}>{profile?.phone || 'Belum diisi'}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>NIK</div>
+              <div style={{ fontWeight: 600 }}>Diminta saat memesan paket</div>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Paket</div>
+              <div style={{ fontWeight: 600 }}>Belum dipilih</div>
+            </div>
+          </div>
+
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '16px 18px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: 'var(--radius-lg)',
+            color: '#1e40af',
+            fontSize: '0.88rem',
+            marginBottom: '20px'
+          }}>
+            <AlertCircle size={20} style={{ flexShrink: 0 }} />
+            <div>
+              Data kependudukan (NIK), paspor, dan alamat akan diminta saat Anda membuat
+              pesanan paket. Login tidak memerlukan data tersebut.
+            </div>
+          </div>
+
+          <Link
+            to="/jamaah/marketplace"
+            className="btn btn-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+          >
+            <ShoppingBag size={18} />
+            <span>Cari Paket Haji & Umrah</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth: '780px', margin: '0 auto', paddingBottom: '40px' }}>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { scheduleService } from '../../services/scheduleService';
 import { packageService } from '../../services/packageService';
 import { jamaahService } from '../../services/jamaahService';
@@ -10,7 +11,7 @@ import {
   Info, 
   Search, 
   Compass, 
-  AlertCircle 
+  ShoppingBag
 } from 'lucide-react';
 
 export default function JamaahJadwal() {
@@ -62,25 +63,7 @@ export default function JamaahJadwal() {
     return <div className="p-8 text-center">Memuat jadwal kegiatan ibadah...</div>;
   }
 
-  if (!jamaah) {
-    return (
-      <div className="card" style={{ margin: '24px', padding: '32px', textAlign: 'center' }}>
-        <AlertCircle size={44} style={{ color: '#ef4444', margin: '0 auto 16px' }} />
-        <h3 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Data Jamaah Belum Terhubung</h3>
-        <p style={{ color: 'var(--text-muted)', marginTop: '8px', maxWidth: '600px', margin: '8px auto' }}>
-          Akun yang sedang login (ID: <code>{profile?.id}</code>) belum memiliki data jamaah yang terdaftar di database Supabase.
-        </p>
-        <div style={{ marginTop: '20px', fontSize: '0.875rem', color: 'var(--text-muted)', background: '#f8fafc', padding: '16px', borderRadius: '8px', display: 'inline-block', textAlign: 'left', lineHeight: 1.6, border: '1px solid var(--border-color)' }}>
-          <strong>Checklist Supabase:</strong><br />
-          1. Pastikan tidak login menggunakan <strong>Demo Mode</strong>.<br />
-          2. Buka Supabase Table Editor &rarr; tabel <code>jamaah</code>.<br />
-          3. Pastikan kolom <code>profile_id</code> diisi sesuai ID akun: <code>{profile?.id}</code>.<br />
-        </div>
-      </div>
-    );
-  }
-
-  if (!jamaah.paket_id || !packageData) {
+  if (!jamaah || !jamaah.paket_id || !packageData) {
     return (
       <div>
         <div className="page-header">
@@ -90,11 +73,16 @@ export default function JamaahJadwal() {
           </div>
         </div>
         <div className="card" style={{ textAlign: 'center', padding: '40px' }}>
-          <Calendar size={44} color="var(--primary-600)" style={{ margin: '0 auto 12px' }} />
-          <h3 style={{ fontSize: '1.2rem', fontWeight: 600 }}>Belum Terdaftar pada Paket Perjalanan</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', maxWidth: '500px', margin: '8px auto' }}>
-            Data Anda belum terhubung dengan paket haji atau umroh. Hubungi admin biro untuk menentukan paket keberangkatan agar jadwal itinerary dapat ditampilkan.
+          <Calendar size={46} color="var(--primary-600)" style={{ margin: '0 auto 12px' }} />
+          <h3 style={{ fontSize: '1.2rem', fontWeight: 600 }}>Status: Paket Belum Dipilih</h3>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', maxWidth: '540px', margin: '8px auto 22px', lineHeight: 1.6 }}>
+            Jadwal agenda ibadah akan muncul setelah Anda memesan paket perjalanan.
+            Pilih paket terlebih dahulu untuk melihat rangkaian kegiatan.
           </p>
+          <Link to="/jamaah/marketplace" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <ShoppingBag size={18} />
+            <span>Cari Paket Haji & Umrah</span>
+          </Link>
         </div>
       </div>
     );

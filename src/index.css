@@ -362,6 +362,15 @@ h4 { font-size: 1.1rem; }
   border-radius: var(--radius-full);
   border: 1px solid var(--border-color);
   min-width: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+a.user-badge:hover,
+a.user-badge:focus-visible {
+  background: var(--bg-app);
+  border-color: var(--primary-500, #10b981);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+  outline: none;
 }
 
 .user-avatar {

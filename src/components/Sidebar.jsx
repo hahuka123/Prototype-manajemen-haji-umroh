@@ -174,7 +174,15 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
           </>
         ) : (
           <>
-            <div className="sidebar-section-title">Menu Jamaah</div>
+            <div className="sidebar-section-title">Marketplace</div>
+            <NavLink
+              to="/jamaah/marketplace"
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <ShoppingBag size={19} />
+              <span>Cari Paket Haji & Umrah</span>
+            </NavLink>
+
             <NavLink 
               to="/jamaah/dashboard" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
@@ -183,14 +191,7 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
               <span>Dashboard Saya</span>
             </NavLink>
 
-            <NavLink
-              to="/jamaah/marketplace"
-              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
-            >
-              <ShoppingBag size={19} />
-              <span>Marketplace Paket</span>
-            </NavLink>
-
+            <div className="sidebar-section-title">Akun & Pesanan</div>
             <NavLink 
               to="/jamaah/profil" 
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}

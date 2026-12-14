@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Upload, Send, AlertCircle, CheckCircle, Info } from 'lucide-react';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { Upload, Send, AlertCircle, CheckCircle, Info, ShoppingBag } from 'lucide-react';
 import { paymentService } from '../../services/paymentService';
 import { jamaahService } from '../../services/jamaahService';
 import { installmentService } from '../../services/installmentService';
@@ -289,7 +289,28 @@ export default function JamaahAjukanPembayaran() {
   }
 
   if (loading) return <div className="p-8 text-center">Loading...</div>;
-  if (!jamaah) return <div className="p-8 text-center">Data Jamaah tidak ditemukan.</div>;
+  if (!jamaah) return (
+    <div>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1>Ajukan Pembayaran Transfer</h1>
+          <p>Pengajuan pembayaran tersedia setelah Anda memesan paket.</p>
+        </div>
+      </div>
+      <div className="card" style={{ padding: '36px', textAlign: 'center' }}>
+        <ShoppingBag size={46} color="var(--primary-600)" style={{ margin: '0 auto 14px' }} />
+        <h3 style={{ fontSize: '1.25rem', marginBottom: '8px' }}>Status: Paket Belum Dipilih</h3>
+        <p style={{ color: 'var(--text-muted)', maxWidth: '580px', margin: '0 auto 22px', lineHeight: 1.6 }}>
+          Pilih paket perjalanan terlebih dahulu. Setelah pesanan tercatat, Anda dapat
+          mengajukan pembayaran transfer ke rekening travel.
+        </p>
+        <Link to="/jamaah/marketplace" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <ShoppingBag size={18} />
+          <span>Cari Paket Haji & Umrah</span>
+        </Link>
+      </div>
+    </div>
+  );
 
   return (
     <div style={{ maxWidth: '680px', margin: '0 auto' }}>

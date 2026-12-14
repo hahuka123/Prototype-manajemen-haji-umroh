@@ -105,12 +105,17 @@ export default function JamaahPaketDetail() {
           {remaining !== null && remaining <= 0 ? (
             <button type="button" className="btn btn-secondary marketplace-detail-button" disabled>Kuota Penuh</button>
           ) : (
-            <Link
-              to={`/jamaah/lengkapi-data?packageId=${encodeURIComponent(pkg.id)}`}
-              className="btn btn-primary marketplace-detail-button"
-            >
-              Pilih & Lanjutkan Pendaftaran
-            </Link>
+            <>
+              <Link
+                to={`/jamaah/lengkapi-data?packageId=${encodeURIComponent(pkg.id)}`}
+                className="btn btn-primary marketplace-detail-button"
+              >
+                Pesan Paket Ini
+              </Link>
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '10px', textAlign: 'center' }}>
+                NIK, paspor, dan data jamaah diminta pada langkah pemesanan.
+              </p>
+            </>
           )}
         </aside>
       </div>

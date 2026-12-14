@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { LogOut, User, ShieldCheck, Menu } from 'lucide-react';
 import NotificationBell from './NotificationBell';
@@ -17,6 +18,12 @@ export default function Navbar({ onMenuClick, mobileMenuOpen = false }) {
   const subtitle = role === 'travel' && travelProfile?.name
     ? travelProfile.name
     : 'Platform Manajemen Haji & Umrah SAFAR';
+
+  const profilePath = role === 'travel'
+    ? '/travel/profil-verifikasi'
+    : role === 'platform_admin'
+      ? '/platform/pengguna'
+      : '/jamaah/profil';
 
   return (
     <header className="top-navbar">
@@ -53,7 +60,13 @@ export default function Navbar({ onMenuClick, mobileMenuOpen = false }) {
       <div className="navbar-user-menu" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <NotificationBell />
 
-        <div className="user-badge">
+        <Link
+          to={profilePath}
+          className="user-badge"
+          title="Buka profil akun"
+          aria-label="Buka profil akun"
+          style={{ textDecoration: 'none', color: 'inherit', cursor: 'pointer' }}
+        >
           <div className="user-avatar">
             {(role === 'platform_admin' || role === 'travel') ? <ShieldCheck size={18} /> : <User size={18} />}
           </div>
@@ -61,7 +74,7 @@ export default function Navbar({ onMenuClick, mobileMenuOpen = false }) {
             <div className="user-name">{displayName}</div>
             <div className="user-role-tag">{displayRole}</div>
           </div>
-        </div>
+        </Link>
 
         <button 
           onClick={logout} 

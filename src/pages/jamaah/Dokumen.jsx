@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Upload, CheckCircle2, Clock, XCircle, AlertCircle, FileText, Eye, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Upload, CheckCircle2, Clock, XCircle, AlertCircle, FileText, Eye, Loader2, ShoppingBag } from 'lucide-react';
 import { documentService } from '../../services/documentService';
 import { jamaahService } from '../../services/jamaahService';
 import { useAuth } from '../../hooks/useAuth';
@@ -86,17 +87,24 @@ export default function JamaahDokumen() {
 
   if (loading) return <div className="p-8 text-center">Loading dokumen...</div>;
   if (!jamaah) return (
-    <div className="card" style={{ margin: '24px', padding: '32px', textAlign: 'center' }}>
-      <AlertCircle size={44} style={{ color: '#ef4444', margin: '0 auto 16px' }} />
-      <h3 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Data Jamaah Belum Terhubung</h3>
-      <p style={{ color: 'var(--text-muted)', marginTop: '8px', maxWidth: '600px', margin: '8px auto' }}>
-        Akun yang sedang login (ID: <code>{profile?.id}</code>) belum memiliki data jamaah yang terdaftar di database Supabase.
-      </p>
-      <div style={{ marginTop: '20px', fontSize: '0.875rem', color: 'var(--text-muted)', background: '#f8fafc', padding: '16px', borderRadius: '8px', display: 'inline-block', textAlign: 'left', lineHeight: 1.6, border: '1px solid var(--border-color)' }}>
-        <strong>Checklist Supabase:</strong><br />
-        1. Pastikan tidak login menggunakan <strong>Demo Mode</strong>.<br />
-        2. Buka Supabase Table Editor &rarr; tabel <code>jamaah</code>.<br />
-        3. Pastikan kolom <code>profile_id</code> diisi sesuai ID akun: <code>{profile?.id}</code>.<br />
+    <div>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1>Dokumen Persyaratan Ibadah</h1>
+          <p>Kelengkapan berkas muncul setelah Anda memilih paket perjalanan.</p>
+        </div>
+      </div>
+      <div className="card" style={{ padding: '36px', textAlign: 'center' }}>
+        <FileText size={46} color="var(--primary-600)" style={{ margin: '0 auto 14px' }} />
+        <h3 style={{ fontSize: '1.25rem', marginBottom: '8px' }}>Status: Paket Belum Dipilih</h3>
+        <p style={{ color: 'var(--text-muted)', maxWidth: '580px', margin: '0 auto 22px', lineHeight: 1.6 }}>
+          Dokumen seperti KTP, KK, paspor, dan surat kesehatan baru dapat diunggah setelah
+          Anda memesan paket. Pilih paket terlebih dahulu untuk membuka daftar berkas.
+        </p>
+        <Link to="/jamaah/marketplace" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <ShoppingBag size={18} />
+          <span>Cari Paket Haji & Umrah</span>
+        </Link>
       </div>
     </div>
   );
@@ -109,6 +117,30 @@ export default function JamaahDokumen() {
           <p>Pantau kelengkapan berkas fisik dan digital persyaratan pendaftaran haji/umroh Anda.</p>
         </div>
       </div>
+
+      {!jamaah.paket_id && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '14px 18px',
+          background: '#eff6ff',
+          border: '1px solid #bfdbfe',
+          borderRadius: 'var(--radius-lg)',
+          marginBottom: '16px',
+          color: '#1e40af',
+          fontSize: '0.88rem'
+        }}>
+          <ShoppingBag size={20} style={{ flexShrink: 0 }} />
+          <div>
+            Paket belum dipilih. Anda tetap bisa melengkapi dokumen, tetapi statusnya
+            akan tampil sebagai <strong>Paket Belum Dipilih</strong>.{' '}
+            <Link to="/jamaah/marketplace" style={{ fontWeight: 700, color: 'inherit', textDecoration: 'underline' }}>
+              Pilih paket
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Hidden File Input */}
       <input 

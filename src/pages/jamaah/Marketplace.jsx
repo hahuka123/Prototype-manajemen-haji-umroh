@@ -127,8 +127,12 @@ export default function JamaahMarketplace() {
       ) : !loadError && filtered.length === 0 ? (
         <div className="card marketplace-empty">
           <ShoppingBag size={40} />
-          <h3>Tidak Ada Paket yang Cocok</h3>
-          <p>Ubah pencarian atau filter untuk melihat paket lainnya.</p>
+          <h3>{packages.length === 0 ? 'Belum Ada Paket Terverifikasi' : 'Tidak Ada Paket yang Cocok'}</h3>
+          <p>
+            {packages.length === 0
+              ? 'Paket akan muncul di sini setelah travel terverifikasi menerbitkan paket yang disetujui Kemenhaj.'
+              : 'Ubah pencarian atau filter untuk melihat paket lainnya.'}
+          </p>
         </div>
       ) : (
         <div className="marketplace-grid">

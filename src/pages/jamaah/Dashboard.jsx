@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import StatCard from '../../components/StatCard';
-import { CreditCard, FileCheck2, Calendar, AlertCircle, ArrowUpRight } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { CreditCard, FileCheck2, Calendar, AlertCircle, ArrowUpRight, ShoppingBag, UserCircle2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { jamaahService } from '../../services/jamaahService';
 import { packageService, formatIndoDate, resolveReturnDateText } from '../../services/packageService';
 import { scheduleService } from '../../services/scheduleService';
@@ -12,7 +12,6 @@ import DocumentStatusBadge from '../../components/DocumentStatusBadge';
 
 export default function JamaahDashboard() {
   const { profile } = useAuth();
-  const navigate = useNavigate();
   const namaJamaah = profile?.full_name || 'Jamaah';
 
   const [jamaah, setJamaah] = useState(null);
@@ -27,27 +26,20 @@ export default function JamaahDashboard() {
       try {
         setLoading(true);
         if (!profile?.id) {
-          throw new Error('Profil pengguna belum tersedia.');
-        }
-
-        console.log('[DEBUG] profile.id login:', profile.id);
-
-        // Ambil data jamaah berdasarkan profile user yang sedang login
-        const jData = await jamaahService.getMyJamaah(profile.id);
-        console.log('[DEBUG] hasil getMyJamaah:', jData);
-
-        // Jika akun demo, biarkan lewat
-        const isDemo = profile.id === 'demo-jamaah-id-456' || (typeof profile.id === 'string' && profile.id.startsWith('demo-'));
-
-        // Jika belum ada record jamaah ATAU belum memilih paket ATAU belum mengisi NIK
-        if (!isDemo && (!jData || !jData.paket_id || !jData.nik)) {
-          navigate('/jamaah/lengkapi-data', { replace: true });
+          setJamaah(null);
           return;
         }
 
-        setJamaah(jData);
+        // Ambil data jamaah/pesanan milik akun yang sedang login.
+        // Akun baru yang belum pernah memesan tetap boleh melihat dashboard.
+        const jData = await jamaahService.getMyJamaah(profile.id);
+        setJamaah(jData || null);
 
-        const jamaahId = jData?.id;
+        if (!jData?.id) {
+          return;
+        }
+
+        const jamaahId = jData.id;
 
         if (jData.paket_id) {
           let pkg = null;
@@ -86,37 +78,39 @@ export default function JamaahDashboard() {
 
     if (profile?.id) {
       fetchData();
+    } else {
+      setLoading(false);
     }
   }, [profile?.id]);
 
-  const handleGoToOnboarding = () => {
-    navigate('/jamaah/lengkapi-data');
-  };
-
   if (loading) return <div className="p-8 text-center">Loading...</div>;
-  if (!jamaah) return (
-    <div className="card" style={{ margin: '24px', padding: '32px', textAlign: 'center' }}>
-      <AlertCircle size={44} style={{ color: '#f59e0b', margin: '0 auto 16px' }} />
-      <h3 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Data Jamaah Belum Terdaftar</h3>
-      <p style={{ color: 'var(--text-muted)', marginTop: '8px', maxWidth: '600px', margin: '8px auto' }}>
-        Akun Anda (ID: <code>{profile?.id}</code>) belum memiliki data administratif jamaah dan paket perjalanan ibadah.
-      </p>
 
-      <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'center' }}>
-        <button 
-          className="btn btn-primary"
-          onClick={handleGoToOnboarding}
-          style={{ display: 'inline-flex', gap: '8px', alignItems: 'center', padding: '10px 20px' }}
-        >
-          <span>+ Lengkapi Data Jamaah & Pilih Paket</span>
-        </button>
+  if (!jamaah) return (
+    <div>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1>Ahlan wa Sahlan, {namaJamaah}! 👋</h1>
+          <p>Akun Anda sudah aktif. Pilih paket perjalanan untuk mulai memesan.</p>
+        </div>
       </div>
 
-      <div style={{ marginTop: '24px', fontSize: '0.85rem', color: 'var(--text-muted)', background: '#f8fafc', padding: '16px', borderRadius: '8px', display: 'inline-block', textAlign: 'left', lineHeight: 1.6, border: '1px solid var(--border-color)' }}>
-        <strong>Catatan Sistem:</strong><br />
-        1. Klik tombol di atas untuk mengisi NIK (16 digit), data pribadi, dan paket umroh/haji.<br />
-        2. Data akan langsung terhubung ke profil akun Anda di Supabase secara aman.<br />
-        3. Jika memerlukan bantuan, hubungi bagian administrasi biro perjalanan.
+      <div className="card" style={{ padding: '36px', textAlign: 'center' }}>
+        <ShoppingBag size={48} color="var(--primary-600)" style={{ margin: '0 auto 14px' }} />
+        <h3 style={{ fontSize: '1.3rem', marginBottom: '8px' }}>Belum Ada Paket yang Dipilih</h3>
+        <p style={{ color: 'var(--text-muted)', maxWidth: '620px', margin: '0 auto 22px', lineHeight: 1.6 }}>
+          Jelajahi paket haji dan umroh dari travel terverifikasi SAFAR. Data seperti NIK,
+          paspor, dan alamat baru diminta saat Anda membuat pesanan, bukan saat login.
+        </p>
+        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <Link to="/jamaah/marketplace" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <ShoppingBag size={18} />
+            <span>Cari Paket Haji & Umrah</span>
+          </Link>
+          <Link to="/jamaah/profil" className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <UserCircle2 size={18} />
+            <span>Lengkapi Profil Dasar</span>
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -136,7 +130,7 @@ export default function JamaahDashboard() {
     return map[type] || type || '-';
   };
 
-  const hargaPaket = jamaah.total_terbayar + jamaah.sisa_tagihan;
+  const hargaPaket = Number(jamaah.total_terbayar || 0) + Number(jamaah.sisa_tagihan || 0);
 
   // Resolusi tanggal keberangkatan dan kepulangan secara akurat
   const departureDateText = (() => {
@@ -171,6 +165,30 @@ export default function JamaahDashboard() {
           </Link>
         </div>
       </div>
+
+      {/* Arahkan ke marketplace jika belum memilih paket */}
+      {!jamaah.paket_id && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '14px 18px',
+          background: '#eff6ff',
+          border: '1px solid #bfdbfe',
+          borderRadius: 'var(--radius-lg)',
+          marginBottom: '16px',
+          color: '#1e40af'
+        }}>
+          <ShoppingBag size={22} style={{ flexShrink: 0 }} />
+          <div style={{ fontSize: '0.88rem' }}>
+            Anda belum memilih paket perjalanan.{' '}
+            <Link to="/jamaah/marketplace" style={{ fontWeight: 700, color: 'inherit', textDecoration: 'underline' }}>
+              Jelajahi marketplace
+            </Link>{' '}
+            untuk membuat pesanan.
+          </div>
+        </div>
+      )}
 
       {/* Alert Jika Ada Pembayaran Menunggu Verifikasi atau Ditolak */}
       {pendingPayments.map(p => (
@@ -211,14 +229,14 @@ export default function JamaahDashboard() {
         />
         <StatCard
           title="Total Terverifikasi"
-          value={`Rp ${jamaah.total_terbayar.toLocaleString('id-ID')}`}
+          value={`Rp ${Number(jamaah.total_terbayar || 0).toLocaleString('id-ID')}`}
           subtext="Dana sah masuk"
           icon={<CreditCard size={24} />}
           variant="success"
         />
         <StatCard
           title="Sisa Tagihan"
-          value={`Rp ${jamaah.sisa_tagihan.toLocaleString('id-ID')}`}
+          value={`Rp ${Number(jamaah.sisa_tagihan || 0).toLocaleString('id-ID')}`}
           subtext={`Status: ${jamaah.status_pembayaran}`}
           icon={<CreditCard size={24} />}
           variant={jamaah.sisa_tagihan > 0 ? "warning" : "success"}

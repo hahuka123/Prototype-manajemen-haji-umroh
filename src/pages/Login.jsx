@@ -48,7 +48,7 @@ export default function Login() {
       return fromPath && fromPath.startsWith('/travel') ? fromPath : '/travel';
     }
     if (userRole === 'jamaah') {
-      return fromPath && fromPath.startsWith('/jamaah') ? fromPath : '/jamaah';
+      return fromPath && fromPath.startsWith('/jamaah') ? fromPath : '/jamaah/marketplace';
     }
     return null;
   }

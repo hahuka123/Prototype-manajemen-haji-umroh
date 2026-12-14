@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import StatCard from '../../components/StatCard';
 import PaymentStatusBadge from '../../components/PaymentStatusBadge';
-import { CreditCard, Send, CheckCircle, Clock, Calendar, ArrowUpRight, AlertTriangle } from 'lucide-react';
+import { CreditCard, Send, CheckCircle, Clock, Calendar, ArrowUpRight, AlertTriangle, ShoppingBag } from 'lucide-react';
 import { paymentService } from '../../services/paymentService';
 import { jamaahService } from '../../services/jamaahService';
 import { packageService } from '../../services/packageService';
@@ -62,25 +62,31 @@ export default function JamaahPembayaran() {
 
   if (loading) return <div className="p-8 text-center">Loading...</div>;
   if (!jamaah) return (
-    <div className="card" style={{ margin: '24px', padding: '32px', textAlign: 'center' }}>
-      <Clock size={44} style={{ color: '#ef4444', margin: '0 auto 16px' }} />
-      <h3 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Data Pembayaran Belum Terhubung</h3>
-      <p style={{ color: 'var(--text-muted)', marginTop: '8px', maxWidth: '600px', margin: '8px auto' }}>
-        Akun yang sedang login (ID: <code>{profile?.id}</code>) belum memiliki data jamaah yang terdaftar di database Supabase.
-      </p>
-      <div style={{ marginTop: '20px', fontSize: '0.875rem', color: 'var(--text-muted)', background: '#f8fafc', padding: '16px', borderRadius: '8px', display: 'inline-block', textAlign: 'left', lineHeight: 1.6, border: '1px solid var(--border-color)' }}>
-        <strong>Checklist Supabase:</strong><br />
-        1. Pastikan tidak login menggunakan <strong>Demo Mode</strong>.<br />
-        2. Buka Supabase Table Editor &rarr; tabel <code>jamaah</code>.<br />
-        3. Pastikan kolom <code>profile_id</code> diisi sesuai ID akun: <code>{profile?.id}</code>.<br />
-        4. Buka Console Browser (F12) untuk melihat rincian log query.
+    <div>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1>Rincian Pembayaran & Tagihan</h1>
+          <p>Tagihan dan riwayat pembayaran muncul setelah Anda memilih paket.</p>
+        </div>
+      </div>
+      <div className="card" style={{ padding: '36px', textAlign: 'center' }}>
+        <CreditCard size={46} color="var(--primary-600)" style={{ margin: '0 auto 14px' }} />
+        <h3 style={{ fontSize: '1.25rem', marginBottom: '8px' }}>Status: Paket Belum Dipilih</h3>
+        <p style={{ color: 'var(--text-muted)', maxWidth: '580px', margin: '0 auto 22px', lineHeight: 1.6 }}>
+          Rincian tagihan, termin cicilan, dan ajukan transfer baru tersedia setelah
+          Anda memesan paket perjalanan.
+        </p>
+        <Link to="/jamaah/marketplace" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <ShoppingBag size={18} />
+          <span>Cari Paket Haji & Umrah</span>
+        </Link>
       </div>
     </div>
   );
 
-  const hargaPaket = jamaah.sisa_tagihan + jamaah.total_terbayar;
-  const totalVerified = jamaah.total_terbayar;
-  const sisaTagihan = jamaah.sisa_tagihan;
+  const hargaPaket = Number(jamaah.sisa_tagihan || 0) + Number(jamaah.total_terbayar || 0);
+  const totalVerified = Number(jamaah.total_terbayar || 0);
+  const sisaTagihan = Number(jamaah.sisa_tagihan || 0);
   const statusPelunasan = jamaah.status_pembayaran;
 
   return (
@@ -91,12 +97,43 @@ export default function JamaahPembayaran() {
           <p>Transparansi informasi pelunasan paket haji/umroh Anda secara real-time.</p>
         </div>
         <div>
-          <Link to="/jamaah/pembayaran/ajukan" className="btn btn-accent">
-            <Send size={18} />
-            <span>+ Ajukan Pembayaran Transfer</span>
-          </Link>
+          {jamaah.paket_id ? (
+            <Link to="/jamaah/pembayaran/ajukan" className="btn btn-accent">
+              <Send size={18} />
+              <span>+ Ajukan Pembayaran Transfer</span>
+            </Link>
+          ) : (
+            <Link to="/jamaah/marketplace" className="btn btn-primary">
+              <ShoppingBag size={18} />
+              <span>Pilih Paket Dulu</span>
+            </Link>
+          )}
         </div>
       </div>
+
+      {!jamaah.paket_id && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '14px 18px',
+          background: '#eff6ff',
+          border: '1px solid #bfdbfe',
+          borderRadius: 'var(--radius-lg)',
+          marginBottom: '16px',
+          color: '#1e40af',
+          fontSize: '0.88rem'
+        }}>
+          <ShoppingBag size={20} style={{ flexShrink: 0 }} />
+          <div>
+            Status pembayaran: <strong>Paket Belum Dipilih</strong>. Pilih paket terlebih
+            dahulu agar tagihan dan termin cicilan dapat ditampilkan.{' '}
+            <Link to="/jamaah/marketplace" style={{ fontWeight: 700, color: 'inherit', textDecoration: 'underline' }}>
+              Cari paket
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Grid Status Keuangan */}
       <div className="grid-cols-4">
