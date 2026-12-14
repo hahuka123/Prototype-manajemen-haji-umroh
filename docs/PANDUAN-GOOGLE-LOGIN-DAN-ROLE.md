@@ -51,13 +51,25 @@ oleh verifikator.
 4. Buka dashboard Supabase -> **Authentication** -> **Providers** -> **Google**.
 5. Isi **Client ID** dan **Client Secret** dari Google Cloud, lalu aktifkan provider.
 6. Buka **Authentication** -> **URL Configuration**:
-   - **Site URL**: `http://localhost:5173`
+   - **Site URL**: `https://prototype-projek.vercel.app`
    - **Redirect URLs**:
      ```
      http://localhost:5173/**
-     https://domain-prototype-anda.vercel.app/**
+     https://prototype-projek.vercel.app/**
+     https://prototype-projek-*.vercel.app/**
      ```
-     (tambahkan domain produksi jika sudah ada)
+     (baris terakhir opsional, untuk preview deployment Vercel)
+
+   > **Penting:** `redirectTo` yang dikirim aplikasi adalah
+   > `${window.location.origin}/login`. Jika origin tersebut tidak ada di
+   > daftar **Redirect URLs**, Supabase akan mengabaikannya dan memakai
+   > **Site URL**. Itulah sebabnya login dari Vercel bisa mendarat di
+   > `http://localhost:5173` (dan gagal dengan `ERR_CONNECTION_REFUSED`
+   > jika server lokal sedang mati).
+   >
+   > Jangan ubah **Authorized redirect URI** di Google Cloud. Nilainya tetap
+   > `https://damfaijgeewuztuaalzc.supabase.co/auth/v1/callback`, karena
+   > Google hanya mengarahkan balik ke Supabase, bukan ke domain aplikasi.
 
 Tanpa allowlist redirect, Supabase akan menolak `redirectTo` dari aplikasi.
 
