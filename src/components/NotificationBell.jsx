@@ -50,7 +50,7 @@ export default function NotificationBell() {
 
     const fetchUnread = async () => {
       try {
-        const count = await notificationService.getUnreadCount(activeId);
+        const count = await notificationService.getUnreadCount(activeId, role);
         // Pastikan akun belum berganti dan komponen masih mounted
         if (isMounted && currentProfileIdRef.current === activeId) {
           setUnreadCount(count);
@@ -64,7 +64,7 @@ export default function NotificationBell() {
 
     const fetchList = async () => {
       try {
-        const data = await notificationService.getNotifications(activeId);
+        const data = await notificationService.getNotifications(activeId, role);
         if (isMounted && currentProfileIdRef.current === activeId) {
           setNotifications(data || []);
         }
@@ -95,7 +95,7 @@ export default function NotificationBell() {
       window.removeEventListener('notification-updated', handleNotificationUpdate);
       window.removeEventListener('storage', handleNotificationUpdate);
     };
-  }, [profileId]);
+  }, [profileId, role]);
 
   // Tutup dropdown saat klik di luar
   useEffect(() => {
@@ -122,7 +122,7 @@ export default function NotificationBell() {
       try {
         setLoading(true);
         setError(null);
-        const data = await notificationService.getNotifications(activeId);
+        const data = await notificationService.getNotifications(activeId, role);
         // Cegah race condition jika akun berganti saat request berlangsung
         if (currentProfileIdRef.current === activeId) {
           setNotifications(data || []);

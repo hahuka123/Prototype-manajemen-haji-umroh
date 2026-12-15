@@ -21,6 +21,30 @@ export const ALLOWED_NOTIFICATION_TYPES = [
 ];
 
 /**
+ * Notifikasi yang hanya ditujukan untuk admin/travel (bukan jamaah).
+ * Dipakai untuk menyaring kotak masuk agar notifikasi operasional travel
+ * tidak pernah tampil di portal jamaah, walaupun satu profil memiliki
+ * catatan jamaah sekaligus menjadi pemilik travel (mis. akun demo).
+ */
+export const ADMIN_NOTIFICATION_TYPES = [
+  'admin_new_payment',
+  'admin_new_document'
+];
+
+/**
+ * Menyaring notifikasi sesuai peran portal yang sedang dipakai.
+ * - jamaah: tidak pernah melihat notifikasi admin/travel.
+ * - travel/platform_admin: tetap melihat seluruh notifikasi miliknya.
+ * Tanpa argumen role, seluruh notifikasi milik profil dikembalikan
+ * (dipakai oleh pemanggil lama dan pengujian data mentah).
+ */
+export function filterNotificationsForRole(notifications, role = null) {
+  const list = Array.isArray(notifications) ? notifications : [];
+  if (role !== 'jamaah') return list;
+  return list.filter(n => !ADMIN_NOTIFICATION_TYPES.includes(n?.type));
+}
+
+/**
  * Memetakan record notifikasi mentah dari database menjadi objek siap pakai di UI.
  */
 export function mapNotification(n) {
@@ -253,7 +277,7 @@ export const notificationService = {
   /**
    * Mengambil seluruh notifikasi milik profil pengguna aktif.
    */
-  getNotifications: async (profileId) => {
+  getNotifications: async (profileId, role = null) => {
     if (!profileId) return [];
 
     if (
@@ -261,8 +285,9 @@ export const notificationService = {
       profileId === 'demo-admin-id-123' ||
       (typeof profileId === 'string' && profileId.startsWith('demo-'))
     ) {
-      return DEMO_NOTIFICATIONS_STORE.filter(
-        n => n.profile_id === profileId
+      return filterNotificationsForRole(
+        DEMO_NOTIFICATIONS_STORE.filter(n => n.profile_id === profileId),
+        role
       ).map(mapNotification);
     }
 
@@ -278,19 +303,23 @@ export const notificationService = {
         throw error;
       }
 
-      return (data || []).map(mapNotification);
+      return filterNotificationsForRole(data, role).map(mapNotification);
     } catch (e) {
       if (typeof profileId === 'string' && profileId.startsWith('demo-')) {
-        return DEMO_NOTIFICATIONS_STORE.filter(n => n.profile_id === profileId).map(mapNotification);
+        return filterNotificationsForRole(
+          DEMO_NOTIFICATIONS_STORE.filter(n => n.profile_id === profileId),
+          role
+        ).map(mapNotification);
       }
       throw e;
     }
   },
 
   /**
-   * Menghitung jumlah notifikasi yang belum dibaca (unread).
+   * Menghitung jumlah notifikasi yang belum dibaca (unread),
+   * dengan penyaringan yang sama seperti getNotifications.
    */
-  getUnreadCount: async (profileId) => {
+  getUnreadCount: async (profileId, role = null) => {
     if (!profileId) return 0;
 
     if (
@@ -298,12 +327,28 @@ export const notificationService = {
       profileId === 'demo-admin-id-123' ||
       (typeof profileId === 'string' && profileId.startsWith('demo-'))
     ) {
-      return DEMO_NOTIFICATIONS_STORE.filter(
-        n => n.profile_id === profileId && !n.is_read
-      ).length;
+      return filterNotificationsForRole(
+        DEMO_NOTIFICATIONS_STORE.filter(n => n.profile_id === profileId),
+        role
+      ).filter(n => !n.is_read).length;
     }
 
     try {
+      if (role === 'jamaah') {
+        const { data, error } = await supabase
+          .from('notifications')
+          .select('type')
+          .eq('profile_id', profileId)
+          .eq('is_read', false);
+
+        if (error) {
+          console.error('[notificationService] Error getUnreadCount:', error.message);
+          throw error;
+        }
+
+        return filterNotificationsForRole(data, role).length;
+      }
+
       const { count, error } = await supabase
         .from('notifications')
         .select('id', { count: 'exact', head: true })
@@ -318,7 +363,10 @@ export const notificationService = {
       return count || 0;
     } catch (e) {
       if (typeof profileId === 'string' && profileId.startsWith('demo-')) {
-        return DEMO_NOTIFICATIONS_STORE.filter(n => n.profile_id === profileId && !n.is_read).length;
+        return filterNotificationsForRole(
+          DEMO_NOTIFICATIONS_STORE.filter(n => n.profile_id === profileId),
+          role
+        ).filter(n => !n.is_read).length;
       }
       return 0;
     }

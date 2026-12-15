@@ -9,6 +9,8 @@ import {
   generateReminderNotificationPayload,
   notificationService,
   ALLOWED_NOTIFICATION_TYPES,
+  ADMIN_NOTIFICATION_TYPES,
+  filterNotificationsForRole,
   verifyNotifyAdminsAuthorizationContext,
   resetDemoNotificationsStore
 } from '../src/services/notificationService.js';
@@ -577,6 +579,104 @@ describe('Model Data & Layanan Notifikasi In-App (Haji & Umrah)', () => {
       assert.equal(isDueReminderEligible({ term: mockTermPaid, type: 'overdue', currentDateStr: '2026-10-25' }), false);
       // Supresi pending
       assert.equal(isDueReminderEligible({ term: mockTermPending, type: 'overdue', currentDateStr: '2026-10-25' }), false);
+    });
+  });
+
+  describe('12. Isolasi Notifikasi Admin/Travel dari Portal Jamaah', () => {
+    it('12.1 filterNotificationsForRole menyembunyikan tipe admin untuk jamaah saja', () => {
+      const list = [
+        { id: '1', type: 'admin_new_document' },
+        { id: '2', type: 'admin_new_payment' },
+        { id: '3', type: 'document_submitted' },
+        { id: '4', type: 'payment_verified' }
+      ];
+
+      const jamaahView = filterNotificationsForRole(list, 'jamaah');
+      assert.deepEqual(jamaahView.map(n => n.id), ['3', '4']);
+
+      const travelView = filterNotificationsForRole(list, 'travel');
+      assert.equal(travelView.length, 4);
+
+      const adminView = filterNotificationsForRole(list, 'platform_admin');
+      assert.equal(adminView.length, 4);
+
+      // Tanpa role tetap mengembalikan semua (kompatibilitas pemanggil lama)
+      assert.equal(filterNotificationsForRole(list).length, 4);
+      assert.ok(ADMIN_NOTIFICATION_TYPES.includes('admin_new_document'));
+      assert.ok(ADMIN_NOTIFICATION_TYPES.includes('admin_new_payment'));
+    });
+
+    it('12.2 Kotak masuk jamaah tidak memuat notifikasi admin meski profil juga pemilik travel', async () => {
+      resetDemoNotificationsStore();
+
+      // Profil demo jamaah juga menerima notifikasi admin pada store demo
+      await notificationService.notifyAdmins({
+        type: 'admin_new_document',
+        title: 'Berkas Dokumen Masuk',
+        message: 'Berkas KTP jamaah menunggu verifikasi.',
+        jamaahId: 'demo-jamaah-uuid-001',
+        dedupKey: 'test-role-filter-admin-doc'
+      });
+
+      // Pindahkan notifikasi admin ke profil jamaah untuk mensimulasikan
+      // satu akun yang merupakan jamaah sekaligus pemilik travel.
+      const jamaahProfileId = 'demo-jamaah-id-456';
+      const adminProfileId = 'demo-admin-id-123';
+      const adminList = await notificationService.getNotifications(adminProfileId);
+      assert.ok(adminList.some(n => n.type === 'admin_new_document'));
+
+      // Store demo: suntikkan notifikasi admin bertarget profil jamaah
+      const injected = {
+        id: 'demo-notif-injected-admin-doc',
+        profile_id: jamaahProfileId,
+        jamaah_id: 'demo-jamaah-uuid-001',
+        type: 'admin_new_document',
+        title: 'Berkas Dokumen Masuk',
+        message: 'Berkas KTP jamaah menunggu verifikasi.',
+        is_read: false,
+        read_at: null,
+        dedup_key: 'test-role-filter-injected-admin-doc',
+        created_at: new Date().toISOString()
+      };
+      await notificationService.sendNotification({
+        profileId: jamaahProfileId,
+        jamaahId: injected.jamaah_id,
+        type: 'admin_new_document',
+        title: injected.title,
+        message: injected.message,
+        dedupKey: injected.dedup_key
+      });
+
+      const jamaahView = await notificationService.getNotifications(jamaahProfileId, 'jamaah');
+      assert.equal(
+        jamaahView.some(n => n.type === 'admin_new_document'),
+        false,
+        'Portal jamaah tidak boleh menampilkan notifikasi admin/travel'
+      );
+
+      const travelView = await notificationService.getNotifications(jamaahProfileId, 'travel');
+      assert.equal(
+        travelView.some(n => n.type === 'admin_new_document'),
+        true,
+        'Portal travel tetap menampilkan notifikasi berkas masuk'
+      );
+
+      const jamaahUnread = await notificationService.getUnreadCount(jamaahProfileId, 'jamaah');
+      const travelUnread = await notificationService.getUnreadCount(jamaahProfileId, 'travel');
+      assert.equal(travelUnread, jamaahUnread + 1);
+    });
+
+    it('12.3 Migrasi memperbaiki tipe notifikasi dokumen travel dan konfirmasi jamaah', () => {
+      const sqlPath = resolveMigrationPath(
+        '20261215100000_fix_document_notification_targets.sql'
+      );
+      assert.ok(fs.existsSync(sqlPath), 'Migrasi perbaikan notifikasi dokumen wajib ada');
+
+      const sql = fs.readFileSync(sqlPath, 'utf8');
+      assert.match(sql, /v_type := 'admin_new_document'/);
+      assert.doesNotMatch(sql, /v_type := 'document_submitted'/);
+      assert.match(sql, /'document_submitted', 'Dokumen Berhasil Diunggah'/);
+      assert.match(sql, /'admin_new_document', 'Berkas Dokumen Masuk'/);
     });
   });
 
