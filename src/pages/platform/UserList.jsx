@@ -73,7 +73,7 @@ export default function PlatformUserList({ service = platformService }) {
       </div>
 
       <div role="note" className="card" style={{ padding: '14px 16px', color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
-        Halaman ini bersifat hanya-baca. Skema profil saat ini menyediakan nama, role, telepon, dan tanggal pembuatan; status akun aktif/nonaktif tidak tersedia dan perubahan role tidak dilakukan di sini.
+        Halaman ini bersifat hanya-baca. Platform Admin mengelola akun Travel, sedangkan pendaftaran dan pengelolaan data jamaah dilakukan oleh masing-masing Travel. Jumlah jamaah per Travel dapat dipantau di menu <strong>Manajemen Travel</strong>.
       </div>
 
       <section className="card" aria-label="Pencarian dan filter pengguna" style={{ padding: '16px' }}>

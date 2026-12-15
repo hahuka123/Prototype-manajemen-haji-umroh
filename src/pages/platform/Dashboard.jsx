@@ -12,6 +12,7 @@ import {
   FileEdit,
   Package,
   RefreshCw,
+  UserCheck,
   Users,
   XCircle
 } from 'lucide-react';
@@ -102,7 +103,8 @@ export default function PlatformDashboard({ service = platformService, basePath 
 
       <section aria-label="Statistik utama" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '16px' }}>
         <StatCard title="Total Travel" value={stats?.totalTravels ?? 0} subtext="Biro terdaftar" icon={Building2} variant="primary" />
-        <StatCard title="Menunggu Verifikasi" value={stats?.pendingTravels ?? 0} subtext="Perlu ditinjau" icon={Clock3} variant="warning" />
+        <StatCard title="Menunggu Verifikasi" value={stats?.pendingTravels ?? 0} subtext="Perlu ditinjau Kemenhaj" icon={Clock3} variant="warning" />
+        <StatCard title="Total Jamaah" value={stats?.totalJamaah ?? 0} subtext="Terdaftar di seluruh Travel" icon={UserCheck} variant="accent" />
         <StatCard title="Total Pengguna" value={stats?.totalUsers ?? 0} subtext="Profil platform" icon={Users} variant="accent" />
         <StatCard title="Total Paket" value={stats?.totalPackages ?? 0} subtext="Paket tercatat" icon={Package} variant="success" />
       </section>

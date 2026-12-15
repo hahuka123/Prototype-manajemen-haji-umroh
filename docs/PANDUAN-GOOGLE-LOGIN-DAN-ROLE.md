@@ -118,11 +118,17 @@ membuat baris `profiles` dengan role `jamaah`.
 4. Ajukan verifikasi. Setelah diajukan, status travel menjadi `pending` dan
    menunggu keputusan verifikator Kemenhaj/Kemenag.
 
-> Untuk demo katalog yang sudah berisi 4 paket, akun **Hanif HK** adalah pemilik
-> travel `Safar Travel Nusantara` yang sudah berstatus `verified`. Akun itu
-> sekarang masih ber-role `jamaah`. Ubah role-nya menjadi `travel` bila ingin
-> memperlihatkan portal travel; data jamaah seed tetap tersimpan dan dapat
-> dilihat lagi dengan mengembalikan role ke `jamaah`.
+> **Akun demo saat ini**
+>
+> | Email | Role | Peran |
+> | :--- | :--- | :--- |
+> | `hanifhk0412@gmail.com` | `platform_admin` | Mengelola Travel & memantau jumlah jamaah |
+> | `safarhajj20@gmail.com` | `travel` | Pemilik `Safar Travel Nusantara` (4 paket demo, 3 jamaah) |
+> | `fitrohnurhafidz@gmail.com` | `jamaah` | Akun jamaah untuk uji marketplace |
+>
+> Katalog demo dan cara memindahkan kepemilikan travel dijelaskan di
+> `docs/SEED-DEMO-MARKETPLACE.md`. Platform Admin tidak mengelola data pribadi
+> jamaah; angka jamaah per travel hanya untuk pemantauan.
 
 ### 4.3 Akun Verifikator Kemenhaj/Kemenag
 

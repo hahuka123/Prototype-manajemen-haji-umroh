@@ -222,4 +222,53 @@ describe('SAFAR Platform Service (Tahap D2)', () => {
     assert.match(sql, /NEW\.verified_at := NOW\(\);/);
     assert.match(sql, /ELSIF NEW\.verification_status IN \('draft', 'pending', 'rejected'\) THEN[\s\S]*NEW\.verified_by := NULL;[\s\S]*NEW\.verified_at := NULL;/);
   });
+
+  it('13. Daftar Travel menggabungkan agregat jamaah dan paket dari RPC monitoring', async () => {
+    const { client, calls } = buildMockSupabase({
+      travelRow: { id: VALID_TRAVEL_ID, name: 'Travel A' },
+      rpcData: [{ travel_id: VALID_TRAVEL_ID, jamaah_count: 12, package_count: 3 }]
+    });
+    const rows = await createPlatformService(client).getTravels();
+
+    assert.equal(calls.rpcs[0].fnName, 'get_travel_jamaah_counts');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].jamaah_count, 12);
+    assert.equal(rows[0].package_count, 3);
+  });
+
+  it('14. Daftar Travel tetap tampil dengan angka 0 bila RPC monitoring belum tersedia', async () => {
+    const { client } = buildMockSupabase({
+      travelRow: { id: VALID_TRAVEL_ID, name: 'Travel A' },
+      rpcError: { message: 'function public.get_travel_jamaah_counts does not exist' }
+    });
+    const rows = await createPlatformService(client).getTravels();
+
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].jamaah_count, 0);
+    assert.equal(rows[0].package_count, 0);
+  });
+
+  it('15. Detail Travel menyertakan agregat jamaah tanpa data pribadi', async () => {
+    const { client } = buildMockSupabase({
+      travelRow: { id: VALID_TRAVEL_ID, name: 'Travel A' },
+      rpcData: [{ travel_id: VALID_TRAVEL_ID, jamaah_count: 7, package_count: 2 }]
+    });
+    const travel = await createPlatformService(client).getTravelById(VALID_TRAVEL_ID);
+
+    assert.equal(travel.jamaah_count, 7);
+    assert.equal(travel.package_count, 2);
+    assert.equal('nik' in travel, false);
+  });
+
+  it('16. Migrasi monitoring hanya membuka agregat untuk Platform Admin', () => {
+    const sqlPath = path.resolve(process.cwd(), 'supabase/migrations/20261215110000_platform_travel_monitoring.sql');
+    const sql = fs.readFileSync(sqlPath, 'utf8');
+
+    assert.match(sql, /SECURITY DEFINER/);
+    assert.match(sql, /SET search_path = ''/);
+    assert.match(sql, /WHERE public\.is_platform_admin\(\)/);
+    assert.match(sql, /REVOKE ALL ON FUNCTION public\.get_travel_jamaah_counts\(\) FROM PUBLIC, anon;/);
+    assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.get_travel_jamaah_counts\(\) TO authenticated;/);
+    assert.doesNotMatch(sql, /\bnik\b|\bpassport_number\b|\bfull_name\b/i);
+  });
 });

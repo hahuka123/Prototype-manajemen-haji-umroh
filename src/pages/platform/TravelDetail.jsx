@@ -13,6 +13,7 @@ import {
   ExternalLink,
   AlertCircle,
   User,
+  Users,
   Phone,
   Mail,
   MapPin
@@ -275,6 +276,23 @@ export default function PlatformTravelDetail({ service = platformService, basePa
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div className="card" style={{ padding: '24px' }}>
+            <h3 style={{ fontSize: '1rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Users size={18} />
+              <span>Monitoring Jamaah</span>
+            </h3>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+              <span style={{ fontSize: '2rem', fontWeight: 800, lineHeight: 1 }}>{travel.jamaah_count ?? 0}</span>
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>jamaah terdaftar</span>
+            </div>
+            <div style={{ marginTop: '8px', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+              {travel.package_count ?? 0} paket tercatat
+            </div>
+            <p style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              Platform Admin hanya memantau agregat. Pendaftaran dan pengelolaan data jamaah dilakukan oleh Travel.
+            </p>
+          </div>
+
           <div className="card" style={{ padding: '24px' }}>
             <h3 style={{ fontSize: '1rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <User size={18} />

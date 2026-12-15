@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { platformService, TRAVEL_VERIFICATION_STATUSES } from '../../services/platformService';
-import { AlertCircle, Building2, Eye, Filter, RefreshCw, Search } from 'lucide-react';
+import { AlertCircle, Building2, Eye, Filter, RefreshCw, Search, Users } from 'lucide-react';
 
 const STATUS_LABEL = {
   draft: 'Draft',
@@ -92,7 +92,7 @@ export default function PlatformTravelList({ service = platformService, basePath
             Administrasi Travel
           </p>
           <h1>Manajemen Travel</h1>
-          <p>Tinjau data biro perjalanan dan tindak lanjuti status verifikasi.</p>
+          <p>Tinjau data biro perjalanan, pantau jumlah jamaah terdaftar, dan tindak lanjuti status verifikasi.</p>
         </div>
         <button type="button" onClick={loadTravels} disabled={loading} className="btn btn-secondary btn-sm">
           <RefreshCw size={16} />
@@ -173,6 +173,9 @@ export default function PlatformTravelList({ service = platformService, basePath
           <>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
               Menampilkan <strong style={{ color: 'var(--text-main)' }}>{filteredTravels.length}</strong> dari {travels.length} Travel
+              <span style={{ display: 'block', marginTop: '3px', fontSize: '0.75rem' }}>
+                Data jamaah dikelola oleh masing-masing Travel. Platform Admin memantau jumlahnya tanpa mengubah data jamaah.
+              </span>
               <span style={{ display: 'block', marginTop: '3px', fontSize: '0.75rem' }}>Geser tabel secara horizontal pada layar kecil untuk melihat seluruh kolom.</span>
             </div>
             <div className="table-container" style={{ border: 0, borderRadius: 0 }}>
@@ -181,6 +184,7 @@ export default function PlatformTravelList({ service = platformService, basePath
                   <tr>
                     <th>Nama Travel</th>
                     <th>Pemilik</th>
+                    <th>Jamaah</th>
                     <th>Izin PPIU / PIHK</th>
                     <th>Status Verifikasi</th>
                     <th>Tanggal Daftar</th>
@@ -195,6 +199,13 @@ export default function PlatformTravelList({ service = platformService, basePath
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{travel.email || travel.phone || '-'}</div>
                       </td>
                       <td>{travel.owner?.full_name || '-'}</td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 650 }}>
+                          <Users size={15} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />
+                          <span>{travel.jamaah_count ?? 0}</span>
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>jamaah terdaftar</div>
+                      </td>
                       <td style={{ fontSize: '0.84rem' }}>
                         <div>PPIU: {travel.ppiu_number || '-'}</div>
                         {travel.pihk_number && <div style={{ color: 'var(--text-muted)' }}>PIHK: {travel.pihk_number}</div>}

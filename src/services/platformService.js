@@ -42,13 +42,34 @@ export function createPlatformService(client = supabase) {
     return data.user.id;
   }
 
+  /**
+   * Agregat jumlah jamaah & paket per travel. Bila RPC belum tersedia,
+   * kembalikan peta kosong agar daftar travel tetap tampil dengan angka 0.
+   */
+  async function fetchTravelCounts() {
+    try {
+      const { data, error } = await client.rpc('get_travel_jamaah_counts');
+      if (error) return new Map();
+      return new Map((data || []).map(row => [
+        row.travel_id,
+        {
+          jamaah_count: Number(row.jamaah_count || 0),
+          package_count: Number(row.package_count || 0)
+        }
+      ]));
+    } catch (e) {
+      return new Map();
+    }
+  }
+
   return {
     // 1. STATISTIK PLATFORM
     async getPlatformStats() {
-      const [travelsRes, usersRes, packagesRes] = await Promise.all([
+      const [travelsRes, usersRes, packagesRes, jamaahRes] = await Promise.all([
         client.from('travels').select('id, verification_status'),
         client.from('profiles').select('id', { count: 'exact', head: true }),
-        client.from('packages').select('id', { count: 'exact', head: true })
+        client.from('packages').select('id', { count: 'exact', head: true }),
+        client.from('jamaah').select('id', { count: 'exact', head: true })
       ]);
 
       if (travelsRes.error) {
@@ -60,6 +81,9 @@ export function createPlatformService(client = supabase) {
       if (packagesRes.error) {
         throw new Error(`Gagal memuat statistik paket: ${packagesRes.error.message}`);
       }
+      if (jamaahRes.error) {
+        throw new Error(`Gagal memuat statistik jamaah: ${jamaahRes.error.message}`);
+      }
 
       const travelRows = travelsRes.data || [];
       return {
@@ -70,7 +94,8 @@ export function createPlatformService(client = supabase) {
         suspendedTravels: travelRows.filter(t => t.verification_status === 'suspended').length,
         draftTravels: travelRows.filter(t => t.verification_status === 'draft').length,
         totalUsers: usersRes.count ?? 0,
-        totalPackages: packagesRes.count ?? 0
+        totalPackages: packagesRes.count ?? 0,
+        totalJamaah: jamaahRes.count ?? 0
       };
     },
 
@@ -92,7 +117,12 @@ export function createPlatformService(client = supabase) {
       if (error) {
         throw new Error(`Gagal memuat daftar Travel: ${error.message}`);
       }
-      return data || [];
+
+      const counts = await fetchTravelCounts();
+      return (data || []).map(travel => ({
+        ...travel,
+        ...(counts.get(travel.id) || { jamaah_count: 0, package_count: 0 })
+      }));
     },
 
     async getTravelById(travelId) {
@@ -106,7 +136,13 @@ export function createPlatformService(client = supabase) {
       if (error) {
         throw new Error(`Gagal memuat detail Travel: ${error.message}`);
       }
-      return data || null;
+      if (!data) return null;
+
+      const counts = await fetchTravelCounts();
+      return {
+        ...data,
+        ...(counts.get(data.id) || { jamaah_count: 0, package_count: 0 })
+      };
     },
 
     // 3. DOKUMEN LEGALITAS (Bucket privat 'travel-assets' via Signed URL)

@@ -64,6 +64,10 @@ Langkah:
    v_target_email TEXT := 'email-akun-anda@gmail.com';
    ```
 
+   > Jika kepemilikan travel demo sudah dipindahkan ke akun Travel (bagian 3),
+   > jangan biarkan `v_target_email` kosong. Isi dengan email akun **jamaah**
+   > agar data demo tidak menempel ke akun pemilik travel.
+
 5. Tempel ke SQL Editor, lalu **Run**.
 
 Halaman yang langsung terisi untuk akun tersebut:
@@ -79,7 +83,56 @@ dan bisa dipakai untuk mendemokan alur booking dari awal.
 
 ---
 
-## 3. Membersihkan data demo
+## 3. Menghubungkan akun Travel ke katalog demo
+
+Secara default katalog demo dimiliki profil pertama yang belum punya travel.
+Untuk memakai akun Travel tertentu (misalnya `safarhajj20@gmail.com`):
+
+1. Login minimal sekali dengan akun tersebut agar baris `profiles` tersedia.
+2. Pastikan role-nya `travel` (lihat `docs/PANDUAN-GOOGLE-LOGIN-DAN-ROLE.md`).
+3. Jalankan SQL berikut di **SQL Editor**:
+
+   ```sql
+   UPDATE public.travels t
+   SET owner_profile_id = p.id,
+       updated_at = NOW()
+   FROM public.profiles p
+   JOIN auth.users u ON u.id = p.id
+   WHERE t.id = 'a1111111-1111-4111-8111-111111111111'
+     AND lower(u.email) = lower('safarhajj20@gmail.com')
+     AND p.role = 'travel';
+   ```
+
+4. Cek hasilnya:
+
+   ```sql
+   SELECT t.name, t.verification_status, p.full_name, u.email, p.role
+   FROM public.travels t
+   JOIN public.profiles p ON p.id = t.owner_profile_id
+   JOIN auth.users u ON u.id = p.id
+   WHERE t.id = 'a1111111-1111-4111-8111-111111111111';
+   ```
+
+Setelah itu akun Travel tersebut langsung melihat 4 paket demo, izin PPIU/PIHK,
+rekening transfer, agenda, serta data jamaah demo di portal `/travel`.
+Satu profil hanya boleh memiliki satu Travel (`travels.owner_profile_id` unik).
+
+### Pembagian tugas Platform Admin dan Travel
+
+| Kebutuhan | Dikerjakan oleh | Halaman |
+| :--- | :--- | :--- |
+| Mengelola akun & profil Travel | Platform Admin | `/platform/travel`, `/platform/pengguna` |
+| Memantau **jumlah** jamaah per Travel | Platform Admin (hanya baca) | `/platform/travel` dan detail Travel |
+| Mendaftarkan & mengelola data jamaah | Travel pemilik | `/travel/jamaah` |
+| Verifikasi dokumen jamaah | Travel pemilik | `/travel/dokumen` |
+
+Platform Admin **tidak** mengubah data pribadi jamaah. Angka yang ditampilkan
+berasal dari RPC agregat `get_travel_jamaah_counts()` yang hanya mengembalikan
+`jamaah_count` dan `package_count` (tanpa NIK, paspor, atau nama jamaah).
+
+---
+
+## 4. Membersihkan data demo
 
 Hapus data booking demo (tidak menyentuh data asli):
 
@@ -113,7 +166,7 @@ Paket, izin, rekening, dan agenda ikut terhapus karena memakai
 
 ---
 
-## 4. Catatan penting
+## 5. Catatan penting
 
 - Marketplace hanya menampilkan paket yang memenuhi **semua** syarat:
   `is_published = true`, `moderation_status = 'approved'`, travel

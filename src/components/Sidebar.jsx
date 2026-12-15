@@ -75,7 +75,7 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <Building2 size={19} />
-              <span>Verifikasi Travel</span>
+              <span>Manajemen Travel</span>
             </NavLink>
 
             <NavLink 
