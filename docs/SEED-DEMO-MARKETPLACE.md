@@ -37,6 +37,11 @@ Yang dibuat:
   - Haji Khusus 25 Hari — Rp 165.000.000 — 10 Mei 2027
 - Agenda publik untuk setiap paket (6–9 kegiatan).
 
+Di aplikasi, Marketplace Jamaah menampilkan **daftar Travel terverifikasi lebih
+dulu**. Jamaah membuka satu Travel untuk melihat paketnya, lalu memilih paket
+dan melanjutkan pemesanan. Jadi paket tidak lagi tampil sebagai daftar campuran
+di halaman awal marketplace.
+
 Travel demo dimiliki oleh profil pertama yang belum memiliki travel. Role profil
 tersebut tidak diubah.
 
@@ -56,19 +61,18 @@ Seed ini membuat satu akun memiliki:
 Langkah:
 
 1. Jalankan `supabase/seed_demo_marketplace.sql` lebih dulu.
-2. Login ke aplikasi dengan akun yang ingin diisi datanya (minimal sekali).
-3. Buka `supabase/seed_demo_booking.sql`.
-4. Secara default seed memilih **pemilik travel demo**. Untuk akun lain, isi:
+2. Login ke aplikasi dengan **akun jamaah** yang ingin diisi datanya (minimal sekali).
+3. Buka `supabase/seed_demo_booking.sql`, lalu isi email akun tujuan:
 
    ```sql
-   v_target_email TEXT := 'email-akun-anda@gmail.com';
+   v_target_email TEXT := 'email-akun-jamaah@gmail.com';
    ```
 
-   > Jika kepemilikan travel demo sudah dipindahkan ke akun Travel (bagian 3),
-   > jangan biarkan `v_target_email` kosong. Isi dengan email akun **jamaah**
-   > agar data demo tidak menempel ke akun pemilik travel.
-
-5. Tempel ke SQL Editor, lalu **Run**.
+   Seed **tidak lagi** memakai pemilik Travel sebagai default. Akun harus
+   ber-role `jamaah`; akun `platform_admin`/`travel` akan ditolak. Seed juga
+   menolak akun yang sudah memiliki dokumen atau pembayaran nyata agar data
+   tidak tertimpa.
+4. Tempel ke SQL Editor, lalu **Run**.
 
 Halaman yang langsung terisi untuk akun tersebut:
 
@@ -85,8 +89,8 @@ dan bisa dipakai untuk mendemokan alur booking dari awal.
 
 ## 3. Menghubungkan akun Travel ke katalog demo
 
-Secara default katalog demo dimiliki profil pertama yang belum punya travel.
-Untuk memakai akun Travel tertentu (misalnya `safarhajj20@gmail.com`):
+Katalog demo awalnya dimiliki profil pertama yang belum punya travel. Untuk
+memakai akun Travel tertentu (misalnya `safarhajj20@gmail.com`):
 
 1. Login minimal sekali dengan akun tersebut agar baris `profiles` tersedia.
 2. Pastikan role-nya `travel` (lihat `docs/PANDUAN-GOOGLE-LOGIN-DAN-ROLE.md`).
@@ -121,14 +125,16 @@ Satu profil hanya boleh memiliki satu Travel (`travels.owner_profile_id` unik).
 
 | Kebutuhan | Dikerjakan oleh | Halaman |
 | :--- | :--- | :--- |
-| Mengelola akun & profil Travel | Platform Admin | `/platform/travel`, `/platform/pengguna` |
+| Mengelola akun & profil Travel | Platform Admin | `/platform/pengguna` (hanya akun Travel) |
+| Melihat daftar jamaah per Travel | Platform Admin (hanya baca) | `/platform/travel/:id/jamaah` |
 | Memantau **jumlah** jamaah per Travel | Platform Admin (hanya baca) | `/platform/travel` dan detail Travel |
 | Mendaftarkan & mengelola data jamaah | Travel pemilik | `/travel/jamaah` |
 | Verifikasi dokumen jamaah | Travel pemilik | `/travel/dokumen` |
 
-Platform Admin **tidak** mengubah data pribadi jamaah. Angka yang ditampilkan
-berasal dari RPC agregat `get_travel_jamaah_counts()` yang hanya mengembalikan
-`jamaah_count` dan `package_count` (tanpa NIK, paspor, atau nama jamaah).
+Platform Admin **tidak** mengubah data pribadi jamaah. Halaman daftar jamaah
+Platform Admin hanya menampilkan nama, paket, status, dan tanggal daftar; tanpa
+NIK, paspor, kontak, dokumen, atau pembayaran. Angka agregat berasal dari RPC
+`get_travel_jamaah_counts()`.
 
 ---
 
@@ -137,19 +143,17 @@ berasal dari RPC agregat `get_travel_jamaah_counts()` yang hanya mengembalikan
 Hapus data booking demo (tidak menyentuh data asli):
 
 ```sql
--- Ganti UUID dengan ID jamaah demo bila perlu.
+-- Hanya baris demo yang ditandai 'demo/' dan 'DEMO-%'.
 DELETE FROM public.payments
-WHERE jamaah_id = 'e1111111-1111-4111-8111-111111111111'
-  AND proof_file_path LIKE 'demo/%';
+WHERE proof_file_path LIKE 'demo/%';
 
 DELETE FROM public.installment_terms
-WHERE jamaah_id = 'e1111111-1111-4111-8111-111111111111'
-  AND notes LIKE 'DEMO-%';
+WHERE notes LIKE 'DEMO-%';
 
 DELETE FROM public.documents
-WHERE jamaah_id = 'e1111111-1111-4111-8111-111111111111'
-  AND file_path LIKE 'demo/%';
+WHERE file_path LIKE 'demo/%';
 
+-- Hapus baris jamaah demo bila memakai UUID bawaan seed.
 DELETE FROM public.jamaah
 WHERE id = 'e1111111-1111-4111-8111-111111111111';
 ```

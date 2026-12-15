@@ -18,9 +18,10 @@
 --   Buka Supabase Dashboard -> SQL Editor -> New query, tempel file ini, Run.
 --
 -- Akun tujuan:
---   Secara default data demo diisi untuk pemilik travel demo (profil tertua
---   yang memiliki travel "Safar Travel Nusantara"). Untuk memilih akun lain,
---   isi v_target_email dengan email akun tersebut.
+--   Isi v_target_email dengan email akun ber-role jamaah. Seed tidak lagi
+--   memakai pemilik travel agar akun admin/travel tidak tercampur dengan data
+--   jamaah. Gunakan akun jamaah yang belum memiliki dokumen/pembayaran nyata;
+--   seed akan menolak akun yang sudah berisi data non-demo.
 --
 -- Sifat:
 --   Idempoten dan tidak menghapus data asli. Hanya baris demo yang ditandai
@@ -30,8 +31,7 @@
 
 DO $$
 DECLARE
-    -- Isi email untuk memilih akun tertentu, contoh: 'nama@gmail.com'.
-    -- Biarkan NULL untuk memakai pemilik travel demo.
+    -- WAJIB diisi: email akun jamaah tujuan, contoh: 'nama@gmail.com'.
     v_target_email TEXT := NULL;
 
     v_travel_id UUID := 'a1111111-1111-4111-8111-111111111111';
@@ -42,34 +42,56 @@ DECLARE
 
     v_profile_id UUID;
     v_jamaah_uuid UUID;
+    v_existing_jamaah UUID;
+    v_real_docs INT := 0;
+    v_real_payments INT := 0;
+    v_target_role public.user_role;
     v_package_price NUMERIC(15, 2);
     v_dp NUMERIC(15, 2);
     v_lunas NUMERIC(15, 2);
     v_owner_name TEXT;
 BEGIN
     -- ------------------------------------------------------------------
-    -- 0. Tentukan akun tujuan
+    -- 0. Tentukan akun tujuan (harus akun jamaah)
     -- ------------------------------------------------------------------
-    IF v_target_email IS NOT NULL THEN
-        SELECT p.id, p.full_name
-        INTO v_profile_id, v_owner_name
-        FROM public.profiles AS p
-        JOIN auth.users AS u ON u.id = p.id
-        WHERE lower(u.email) = lower(v_target_email)
-        LIMIT 1;
+    IF v_target_email IS NULL OR btrim(v_target_email) = '' THEN
+        RAISE EXCEPTION 'Isi v_target_email dengan email akun jamaah tujuan sebelum menjalankan seed.';
+    END IF;
 
-        IF v_profile_id IS NULL THEN
-            RAISE EXCEPTION 'Akun dengan email % tidak ditemukan. Login dulu ke aplikasi, lalu jalankan seed ini lagi.', v_target_email;
-        END IF;
-    ELSE
-        SELECT t.owner_profile_id, p.full_name
-        INTO v_profile_id, v_owner_name
-        FROM public.travels AS t
-        JOIN public.profiles AS p ON p.id = t.owner_profile_id
-        WHERE t.id = v_travel_id;
+    SELECT p.id, p.full_name, p.role
+    INTO v_profile_id, v_owner_name, v_target_role
+    FROM public.profiles AS p
+    JOIN auth.users AS u ON u.id = p.id
+    WHERE lower(u.email) = lower(btrim(v_target_email))
+    LIMIT 1;
 
-        IF v_profile_id IS NULL THEN
-            RAISE EXCEPTION 'Travel demo belum ada. Jalankan supabase/seed_demo_marketplace.sql lebih dulu.';
+    IF v_profile_id IS NULL THEN
+        RAISE EXCEPTION 'Akun dengan email % tidak ditemukan. Login dulu ke aplikasi, lalu jalankan seed ini lagi.', v_target_email;
+    END IF;
+
+    IF v_target_role <> 'jamaah' THEN
+        RAISE EXCEPTION 'Akun % ber-role %, bukan jamaah. Pilih akun jamaah agar data demo tidak menempel ke admin/travel.', v_target_email, v_target_role;
+    END IF;
+
+    -- Tolak akun yang sudah punya data nyata agar tidak tertimpa.
+    SELECT id INTO v_existing_jamaah
+    FROM public.jamaah
+    WHERE profile_id = v_profile_id;
+
+    IF v_existing_jamaah IS NOT NULL THEN
+        SELECT count(*) INTO v_real_docs
+        FROM public.documents
+        WHERE jamaah_id = v_existing_jamaah
+          AND file_path IS NOT NULL
+          AND file_path NOT LIKE 'demo/%';
+
+        SELECT count(*) INTO v_real_payments
+        FROM public.payments
+        WHERE jamaah_id = v_existing_jamaah
+          AND COALESCE(proof_file_path, '') NOT LIKE 'demo/%';
+
+        IF v_real_docs > 0 OR v_real_payments > 0 THEN
+            RAISE EXCEPTION 'Akun % sudah memiliki dokumen/pembayaran nyata. Pilih akun jamaah yang masih kosong.', v_target_email;
         END IF;
     END IF;
 

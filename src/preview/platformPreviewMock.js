@@ -168,6 +168,32 @@ export function createPlatformPreviewService() {
     { id: '20000000-0000-4000-8000-000000000003', full_name: 'Budi Simulasi', role: 'jamaah', phone: '081100000003', created_at: '2026-11-22T08:00:00Z' },
     { id: '20000000-0000-4000-8000-000000000004', full_name: 'Dewi Simulasi', role: 'platform_admin', phone: '081100000004', created_at: '2026-11-25T08:00:00Z' }
   ];
+  const mockJamaah = [
+    {
+      jamaah_id: '40000000-0000-4000-8000-000000000001',
+      travel_id: '10000000-0000-4000-8000-000000000002',
+      full_name: 'Budi Simulasi',
+      package_name: 'Umrah Reguler 12 Hari (Preview)',
+      jamaah_status: 'Pendaftaran',
+      registered_at: '2026-12-05T09:00:00Z'
+    },
+    {
+      jamaah_id: '40000000-0000-4000-8000-000000000002',
+      travel_id: '10000000-0000-4000-8000-000000000002',
+      full_name: 'Rina Simulasi',
+      package_name: 'Umrah Reguler 12 Hari (Preview)',
+      jamaah_status: 'Perlu Perbaikan',
+      registered_at: '2026-12-07T10:30:00Z'
+    }
+  ];
+
+  function withCounts(travel) {
+    return {
+      ...travel,
+      jamaah_count: mockJamaah.filter(row => row.travel_id === travel.id).length,
+      package_count: mockPackages.filter(pkg => pkg.travel_id === travel.id).length
+    };
+  }
 
   return {
     async getPlatformStats() {
@@ -179,15 +205,18 @@ export function createPlatformPreviewService() {
         suspendedTravels: mockTravels.filter(t => t.verification_status === 'suspended').length,
         draftTravels: mockTravels.filter(t => t.verification_status === 'draft').length,
         totalUsers: mockUsers.length,
+        totalJamaah: mockJamaah.length,
         totalPackages: mockPackages.length
       };
     },
 
     async getTravels(filters = {}) {
       if (filters?.status && filters.status !== 'all') {
-        return mockTravels.filter(t => t.verification_status === filters.status).map(t => ({ ...t }));
+        return mockTravels
+          .filter(t => t.verification_status === filters.status)
+          .map(t => withCounts(t));
       }
-      return mockTravels.map(t => ({ ...t }));
+      return mockTravels.map(t => withCounts(t));
     },
 
     async getAllPackages(filters = {}) {
@@ -215,7 +244,13 @@ export function createPlatformPreviewService() {
 
     async getTravelById(travelId) {
       const found = mockTravels.find(t => t.id === travelId);
-      return found ? { ...found } : null;
+      return found ? withCounts(found) : null;
+    },
+
+    async getTravelJamaah(travelId) {
+      return mockJamaah
+        .filter(row => row.travel_id === travelId)
+        .map(row => ({ ...row }));
     },
 
     async getLegalDocumentUrl() {
@@ -255,14 +290,18 @@ export function createPlatformPreviewService() {
       return { ...mockTravels[idx] };
     },
 
-    async suspendTravel(travelId) {
+    async suspendTravel(travelId, reason) {
+      const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+      if (!cleanReason) throw new Error('Alasan penangguhan wajib diisi.');
+
       const idx = mockTravels.findIndex(t => t.id === travelId);
       if (idx < 0) throw new Error('Data Travel simulasi tidak ditemukan.');
       validateTravelStatusTransition(mockTravels[idx].verification_status, 'suspended');
 
       mockTravels[idx] = {
         ...mockTravels[idx],
-        verification_status: 'suspended'
+        verification_status: 'suspended',
+        rejection_reason: cleanReason
       };
       return { ...mockTravels[idx] };
     }

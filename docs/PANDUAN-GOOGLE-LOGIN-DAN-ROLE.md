@@ -122,9 +122,10 @@ membuat baris `profiles` dengan role `jamaah`.
 >
 > | Email | Role | Peran |
 > | :--- | :--- | :--- |
-> | `hanifhk0412@gmail.com` | `platform_admin` | Mengelola Travel & memantau jumlah jamaah |
+> | `hanifhk0412@gmail.com` | `platform_admin` | Mengelola Travel & memantau jamaah (tanpa data pribadi) |
 > | `safarhajj20@gmail.com` | `travel` | Pemilik `Safar Travel Nusantara` (4 paket demo, 3 jamaah) |
-> | `fitrohnurhafidz@gmail.com` | `jamaah` | Akun jamaah untuk uji marketplace |
+> | `ujggg772@gmail.com` | `jamaah` | Akun demo booking: 6 dokumen & 3 pembayaran berbagai status |
+> | `fitrohnurhafidz@gmail.com` | `jamaah` | Akun marketplace dengan 3 dokumen menunggu verifikasi |
 >
 > Katalog demo dan cara memindahkan kepemilikan travel dijelaskan di
 > `docs/SEED-DEMO-MARKETPLACE.md`. Platform Admin tidak mengelola data pribadi
@@ -181,4 +182,5 @@ Checklist:
 - [ ] Login Google menghasilkan baris baru di `public.profiles` dengan role `jamaah`.
 - [ ] Login akun travel/verifier diarahkan ke portal yang benar.
 - [ ] Akun verifikator tidak dapat membuka halaman order/dokumen/pembayaran.
-- [ ] Platform Admin tidak dapat menekan aksi "verifikasi izin".
+- [ ] Platform Admin tidak dapat menekan aksi "verifikasi izin"; halaman detail Travel hanya menyediakan aksi **tangguhkan** (dengan alasan) untuk Travel `verified`.
+- [ ] Platform Admin dapat membuka daftar jamaah per Travel dalam mode hanya-baca (tanpa NIK, paspor, kontak, dokumen, pembayaran).

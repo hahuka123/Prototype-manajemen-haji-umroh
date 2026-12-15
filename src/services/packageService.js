@@ -1,5 +1,20 @@
 import { supabase } from './supabase.js';
 
+export const DEMO_TRAVEL = {
+  id: 'demo-travel-1',
+  slug: 'demo-travel-1',
+  name: 'Safar Travel Nusantara (Demo)',
+  description: 'Travel demo terverifikasi dengan paket Umrah reguler untuk uji alur marketplace.',
+  address: 'Jakarta Selatan',
+  ppiu_number: 'PPIU-DEMO-001',
+  pihk_number: null,
+  ppiu_expires_at: '2028-12-31',
+  pihk_expires_at: null,
+  published_package_count: 1,
+  average_rating: 0,
+  review_count: 0
+};
+
 export const DEMO_PACKAGE = {
   id: 'demo-pkg-1',
   name: 'Umrah Reguler Awal Tahun 2027',

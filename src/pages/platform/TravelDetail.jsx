@@ -6,8 +6,6 @@ import { travelService } from '../../services/travelService';
 import {
   ArrowLeft,
   Building2,
-  CheckCircle2,
-  XCircle,
   AlertTriangle,
   FileText,
   ExternalLink,
@@ -19,10 +17,10 @@ import {
   MapPin
 } from 'lucide-react';
 
+// Verifikasi (verified/rejected) adalah wewenang akun Kemenhaj/Kemenag.
+// Platform Admin hanya boleh menangguhkan Travel yang sudah terverifikasi.
 export function getAvailableVerificationActions(status) {
   return {
-    canApprove: status === 'pending',
-    canReject: status === 'pending',
     canSuspend: status === 'verified'
   };
 }
@@ -40,8 +38,8 @@ export default function PlatformTravelDetail({ service = platformService, basePa
   const [actionSuccess, setActionSuccess] = useState('');
   const [processing, setProcessing] = useState(false);
 
-  const [rejectModalOpen, setRejectModalOpen] = useState(false);
-  const [rejectionReason, setRejectionReason] = useState('');
+  const [suspendModalOpen, setSuspendModalOpen] = useState(false);
+  const [suspendReason, setSuspendReason] = useState('');
 
   const loadDetail = useCallback(async () => {
     try {
@@ -78,62 +76,21 @@ export default function PlatformTravelDetail({ service = platformService, basePa
     loadDetail();
   }, [loadDetail]);
 
-  async function handleApprove() {
-    if (!travel) return;
-    if (!window.confirm(`Apakah Anda yakin menyetujui verifikasi Travel "${travel.name}"?`)) {
-      return;
-    }
-    try {
-      setProcessing(true);
-      setActionError('');
-      setActionSuccess('');
-      await service.approveTravel(travel.id);
-      await loadDetail();
-      setActionSuccess('Travel berhasil diverifikasi dan disetujui.');
-    } catch (err) {
-      setActionError(err.message || 'Gagal menyetujui Travel.');
-    } finally {
-      setProcessing(false);
-    }
-  }
-
-  async function handleRejectSubmit(e) {
+  async function handleSuspendSubmit(e) {
     e.preventDefault();
     if (!travel) return;
-    const cleanReason = rejectionReason.trim();
+    const cleanReason = suspendReason.trim();
     if (!cleanReason) {
-      setActionError('Alasan penolakan wajib diisi.');
-      return;
-    }
-    if (!window.confirm(`Tolak pengajuan Travel "${travel.name}"?`)) {
+      setActionError('Alasan penangguhan wajib diisi.');
       return;
     }
     try {
       setProcessing(true);
       setActionError('');
       setActionSuccess('');
-      await service.rejectTravel(travel.id, cleanReason);
-      setRejectModalOpen(false);
-      setRejectionReason('');
-      await loadDetail();
-      setActionSuccess('Pengajuan Travel telah ditolak.');
-    } catch (err) {
-      setActionError(err.message || 'Gagal menolak Travel.');
-    } finally {
-      setProcessing(false);
-    }
-  }
-
-  async function handleSuspend() {
-    if (!travel) return;
-    if (!window.confirm(`Tangguhkan (suspend) Travel "${travel.name}"? Paket mereka tidak akan tampil di katalog publik.`)) {
-      return;
-    }
-    try {
-      setProcessing(true);
-      setActionError('');
-      setActionSuccess('');
-      await service.suspendTravel(travel.id);
+      await service.suspendTravel(travel.id, cleanReason);
+      setSuspendModalOpen(false);
+      setSuspendReason('');
       await loadDetail();
       setActionSuccess('Travel berhasil ditangguhkan.');
     } catch (err) {
@@ -183,32 +140,17 @@ export default function PlatformTravelDetail({ service = platformService, basePa
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {actions.canApprove && (
-            <button type="button" onClick={handleApprove} disabled={processing} className="btn btn-primary btn-sm">
-              <CheckCircle2 size={16} />
-              <span>Setujui (Approve)</span>
-            </button>
-          )}
-          {actions.canReject && (
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', maxWidth: '260px', lineHeight: 1.4 }}>
+            Verifikasi dan penolakan izin dilakukan akun Kemenhaj/Kemenag.
+          </span>
+          {actions.canSuspend && (
             <button
               type="button"
               onClick={() => {
                 setActionError('');
-                setRejectModalOpen(true);
+                setSuspendModalOpen(true);
               }}
-              disabled={processing}
-              className="btn btn-secondary btn-sm"
-              style={{ color: '#b91c1c', borderColor: '#fecaca' }}
-            >
-              <XCircle size={16} />
-              <span>Tolak (Reject)</span>
-            </button>
-          )}
-          {actions.canSuspend && (
-            <button
-              type="button"
-              onClick={handleSuspend}
               disabled={processing}
               className="btn btn-secondary btn-sm"
               style={{ color: '#991b1b', borderColor: '#fca5a5' }}
@@ -291,6 +233,15 @@ export default function PlatformTravelDetail({ service = platformService, basePa
             <p style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
               Platform Admin hanya memantau agregat. Pendaftaran dan pengelolaan data jamaah dilakukan oleh Travel.
             </p>
+            <button
+              type="button"
+              onClick={() => navigate(`${basePath}/travel/${travel.id}/jamaah`)}
+              className="btn btn-secondary btn-sm"
+              style={{ marginTop: '14px' }}
+            >
+              <Users size={15} />
+              <span>Lihat Daftar Jamaah</span>
+            </button>
           </div>
 
           <div className="card" style={{ padding: '24px' }}>
@@ -306,7 +257,7 @@ export default function PlatformTravelDetail({ service = platformService, basePa
             </div>
             {travel.rejection_reason && (
               <div style={{ marginTop: '14px', padding: '12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 'var(--radius-md)', color: '#991b1b', fontSize: '0.85rem' }}>
-                <strong>Alasan Penolakan Terakhir:</strong>
+                <strong>Catatan Verifikasi Terakhir:</strong>
                 <div style={{ marginTop: '4px' }}>{travel.rejection_reason}</div>
               </div>
             )}
@@ -342,36 +293,40 @@ export default function PlatformTravelDetail({ service = platformService, basePa
       </div>
 
       <Modal
-        isOpen={rejectModalOpen}
-        onClose={() => !processing && setRejectModalOpen(false)}
-        title="Tolak Pengajuan Verifikasi Travel"
+        isOpen={suspendModalOpen}
+        onClose={() => !processing && setSuspendModalOpen(false)}
+        title="Tangguhkan Travel"
       >
-        <form onSubmit={handleRejectSubmit}>
+        <form onSubmit={handleSuspendSubmit}>
+          <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+            Paket Travel yang ditangguhkan tidak akan tampil di katalog publik. Verifikasi
+            ulang setelah masalah diselesaikan dilakukan oleh akun Kemenhaj/Kemenag.
+          </p>
           <div className="form-group">
-            <label className="form-label" htmlFor="reject-reason">
-              Alasan Penolakan <span style={{ color: '#ef4444' }}>*</span>
+            <label className="form-label" htmlFor="suspend-reason">
+              Alasan Penangguhan <span style={{ color: '#ef4444' }}>*</span>
             </label>
             <textarea
-              id="reject-reason"
+              id="suspend-reason"
               rows={4}
               required
               className="form-input"
-              placeholder="Jelaskan kekurangan dokumen atau data yang harus diperbaiki oleh Travel..."
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
+              placeholder="Jelaskan alasan Travel ditangguhkan..."
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
             />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
-            <button type="button" onClick={() => setRejectModalOpen(false)} disabled={processing} className="btn btn-secondary">
+            <button type="button" onClick={() => setSuspendModalOpen(false)} disabled={processing} className="btn btn-secondary">
               Batal
             </button>
             <button
               type="submit"
-              disabled={processing || !rejectionReason.trim()}
+              disabled={processing || !suspendReason.trim()}
               className="btn btn-primary"
               style={{ background: '#dc2626', borderColor: '#dc2626' }}
             >
-              {processing ? 'Memproses...' : 'Kirim Penolakan'}
+              {processing ? 'Memproses...' : 'Tangguhkan Travel'}
             </button>
           </div>
         </form>

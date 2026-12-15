@@ -9,9 +9,8 @@ const TRAVEL_A_ID = '22222222-2222-4222-8222-222222222222';
 const TRAVEL_B_ID = '33333333-3333-4333-8333-333333333333';
 
 function getActionsForStatus(status) {
+  // Platform Admin hanya boleh menangguhkan; verified/rejected milik verifikator.
   return {
-    canApprove: status === 'pending',
-    canReject: status === 'pending',
     canSuspend: status === 'verified'
   };
 }
@@ -137,12 +136,12 @@ describe('SAFAR Platform Admin UI & Verification Logic (Tahap D3)', () => {
     assert.match(url, /bucket=travel-assets/);
   });
 
-  it('5. Tombol approve, reject, dan suspend hanya aktif sesuai status Travel', () => {
-    assert.deepEqual(getActionsForStatus('pending'), { canApprove: true, canReject: true, canSuspend: false });
-    assert.deepEqual(getActionsForStatus('verified'), { canApprove: false, canReject: false, canSuspend: true });
-    assert.deepEqual(getActionsForStatus('draft'), { canApprove: false, canReject: false, canSuspend: false });
-    assert.deepEqual(getActionsForStatus('rejected'), { canApprove: false, canReject: false, canSuspend: false });
-    assert.deepEqual(getActionsForStatus('suspended'), { canApprove: false, canReject: false, canSuspend: false });
+  it('5. Platform Admin hanya mendapat aksi suspend untuk Travel verified', () => {
+    assert.deepEqual(getActionsForStatus('pending'), { canSuspend: false });
+    assert.deepEqual(getActionsForStatus('verified'), { canSuspend: true });
+    assert.deepEqual(getActionsForStatus('draft'), { canSuspend: false });
+    assert.deepEqual(getActionsForStatus('rejected'), { canSuspend: false });
+    assert.deepEqual(getActionsForStatus('suspended'), { canSuspend: false });
   });
 
   it('6. Reject tanpa alasan tidak dapat dijalankan', async () => {

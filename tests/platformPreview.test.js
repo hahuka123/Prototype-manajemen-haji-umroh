@@ -37,8 +37,9 @@ describe('SAFAR Platform Admin Preview Mode (Tahap D3.1)', () => {
     const approved = await svc.approveTravel(pendingId);
     assert.equal(approved.verification_status, 'verified');
 
-    const suspended = await svc.suspendTravel(pendingId);
+    const suspended = await svc.suspendTravel(pendingId, 'Penangguhan simulasi');
     assert.equal(suspended.verification_status, 'suspended');
+    await assert.rejects(() => svc.suspendTravel(pendingId, ' '), /Alasan penangguhan wajib diisi/);
 
     // Instance baru tetap bersih (tidak ada persistensi ke Supabase)
     const freshSvc = createPlatformPreviewService();

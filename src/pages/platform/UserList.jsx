@@ -1,12 +1,25 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { AlertCircle, RefreshCw, Search, Users } from 'lucide-react';
-import { platformService } from '../../services/platformService';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AlertCircle, Building2, Eye, RefreshCw, Search, Users } from 'lucide-react';
+import { platformService, TRAVEL_VERIFICATION_STATUSES } from '../../services/platformService';
 
-const USER_ROLES = [
-  { value: 'platform_admin', label: 'Platform Admin' },
-  { value: 'travel', label: 'Travel' },
-  { value: 'jamaah', label: 'Jamaah' }
-];
+const STATUS_LABEL = {
+  draft: 'Draft',
+  pending: 'Menunggu Verifikasi',
+  verified: 'Terverifikasi',
+  rejected: 'Ditolak',
+  suspended: 'Ditangguhkan'
+};
+
+const STATUS_CLASS = {
+  draft: 'neutral',
+  pending: 'pending',
+  verified: 'verified',
+  rejected: 'rejected',
+  suspended: 'rejected'
+};
+
+const DEFAULT_STATUS_FILTER = 'all';
 
 function formatDate(value) {
   if (!value) return '-';
@@ -17,44 +30,50 @@ function formatDate(value) {
   });
 }
 
-function roleLabel(role) {
-  return USER_ROLES.find(item => item.value === role)?.label || role || 'Tidak tersedia';
-}
-
-export default function PlatformUserList({ service = platformService }) {
-  const [users, setUsers] = useState([]);
-  const [roleFilter, setRoleFilter] = useState('all');
+export default function PlatformUserList({ service = platformService, basePath = '/platform' }) {
+  const navigate = useNavigate();
+  const [travels, setTravels] = useState([]);
+  const [statusFilter, setStatusFilter] = useState(DEFAULT_STATUS_FILTER);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
-  const loadUsers = useCallback(async () => {
+  const loadTravels = useCallback(async () => {
     try {
       setLoading(true);
       setLoadError('');
-      setUsers(await service.getUsers({ role: roleFilter }));
+      setTravels(await service.getTravels());
     } catch (err) {
-      setUsers([]);
-      setLoadError(err.message || 'Gagal memuat daftar pengguna.');
+      setTravels([]);
+      setLoadError(err.message || 'Gagal memuat akun Travel.');
     } finally {
       setLoading(false);
     }
-  }, [service, roleFilter]);
+  }, [service]);
 
   useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+    loadTravels();
+  }, [loadTravels]);
 
-  const filteredUsers = useMemo(() => {
+  const filteredTravels = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('id-ID');
-    if (!query) return users;
-    return users.filter(user => [
-      user.full_name,
-      user.phone,
-      user.id,
-      user.role
-    ].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query)));
-  }, [users, search]);
+
+    return travels.filter(travel => {
+      const matchesStatus = statusFilter === DEFAULT_STATUS_FILTER
+        || travel.verification_status === statusFilter;
+
+      if (!matchesStatus) return false;
+      if (!query) return true;
+
+      return [
+        travel.name,
+        travel.owner?.full_name,
+        travel.email,
+        travel.phone,
+        travel.slug
+      ].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(query));
+    });
+  }, [travels, search, statusFilter]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -63,20 +82,25 @@ export default function PlatformUserList({ service = platformService }) {
           <p style={{ color: 'var(--role-accent)', fontWeight: 700, fontSize: '0.78rem', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
             Direktori Akun
           </p>
-          <h1>Manajemen Pengguna</h1>
-          <p>Pantau profil pengguna dan role yang tercatat di platform SAFAR.</p>
+          <h1>Akun Travel</h1>
+          <p>
+            Kelola akun biro perjalanan. Untuk melihat jamaah, buka detail Travel
+            dalam mode hanya baca.
+          </p>
         </div>
-        <button type="button" onClick={loadUsers} disabled={loading} className="btn btn-secondary btn-sm">
+        <button type="button" onClick={loadTravels} disabled={loading} className="btn btn-secondary btn-sm">
           <RefreshCw size={16} />
           <span>{loading ? 'Memuat...' : 'Muat Ulang'}</span>
         </button>
       </div>
 
       <div role="note" className="card" style={{ padding: '14px 16px', color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
-        Halaman ini bersifat hanya-baca. Platform Admin mengelola akun Travel, sedangkan pendaftaran dan pengelolaan data jamaah dilakukan oleh masing-masing Travel. Jumlah jamaah per Travel dapat dipantau di menu <strong>Manajemen Travel</strong>.
+        Halaman ini hanya menampilkan akun Travel. Platform Admin tidak mengelola data pribadi
+        jamaah; pendaftaran dan pengelolaannya dilakukan oleh masing-masing Travel. Gunakan
+        tombol <strong>Jamaah</strong> untuk melihat daftar jamaah secara hanya-baca.
       </div>
 
-      <section className="card" aria-label="Pencarian dan filter pengguna" style={{ padding: '16px' }}>
+      <section className="card" aria-label="Pencarian dan filter akun Travel" style={{ padding: '16px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '12px' }}>
           <label style={{ position: 'relative', display: 'block' }}>
             <Search size={17} aria-hidden="true" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
@@ -85,23 +109,23 @@ export default function PlatformUserList({ service = platformService }) {
               className="form-input"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari nama, telepon, atau ID profil"
-              aria-label="Cari pengguna"
+              placeholder="Cari nama Travel, pemilik, atau kontak"
+              aria-label="Cari akun Travel"
               style={{ width: '100%', paddingLeft: '38px' }}
             />
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Users size={17} aria-hidden="true" style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+            <Building2 size={17} aria-hidden="true" style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
             <select
               className="form-input"
-              value={roleFilter}
-              onChange={(event) => setRoleFilter(event.target.value)}
-              aria-label="Filter role pengguna"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Filter status Travel"
               style={{ width: '100%' }}
             >
-              <option value="all">Semua Role</option>
-              {USER_ROLES.map(role => (
-                <option key={role.value} value={role.value}>{role.label}</option>
+              <option value="all">Semua Status</option>
+              {TRAVEL_VERIFICATION_STATUSES.map(status => (
+                <option key={status} value={status}>{STATUS_LABEL[status] || status}</option>
               ))}
             </select>
           </label>
@@ -125,51 +149,87 @@ export default function PlatformUserList({ service = platformService }) {
             <AlertCircle size={18} />
             {loadError}
           </span>
-          <button type="button" onClick={loadUsers} className="btn btn-secondary btn-sm">Coba Lagi</button>
+          <button type="button" onClick={loadTravels} className="btn btn-secondary btn-sm">Coba Lagi</button>
         </div>
       )}
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {!loadError && loading ? (
           <div role="status" style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            Memuat daftar pengguna...
+            Memuat akun Travel...
           </div>
-        ) : !loadError && filteredUsers.length === 0 ? (
+        ) : !loadError && filteredTravels.length === 0 ? (
           <div style={{ padding: '40px 24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            <Users size={34} aria-hidden="true" style={{ margin: '0 auto 10px', opacity: 0.45 }} />
+            <Building2 size={34} aria-hidden="true" style={{ margin: '0 auto 10px', opacity: 0.45 }} />
             <p style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-              {users.length === 0 ? 'Belum ada data pengguna' : 'Tidak ada pengguna yang cocok'}
+              {travels.length === 0 ? 'Belum ada akun Travel' : 'Tidak ada Travel yang cocok'}
             </p>
             <p style={{ fontSize: '0.86rem', marginTop: '4px' }}>
-              {users.length === 0 ? 'Profil yang tersedia akan tampil di sini.' : 'Ubah kata kunci pencarian atau filter role.'}
+              {travels.length === 0
+                ? 'Akun Travel yang terdaftar akan tampil di sini.'
+                : 'Ubah kata kunci pencarian atau filter status.'}
             </p>
           </div>
         ) : !loadError && (
           <>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-              Menampilkan <strong style={{ color: 'var(--text-main)' }}>{filteredUsers.length}</strong> dari {users.length} pengguna
-              <span style={{ display: 'block', marginTop: '3px', fontSize: '0.75rem' }}>Geser tabel secara horizontal pada layar kecil untuk melihat seluruh kolom.</span>
+              Menampilkan <strong style={{ color: 'var(--text-main)' }}>{filteredTravels.length}</strong> dari {travels.length} akun Travel
+              <span style={{ display: 'block', marginTop: '3px', fontSize: '0.75rem' }}>
+                Platform Admin hanya melihat jumlah jamaah. Data pribadi jamaah tidak ditampilkan di sini.
+              </span>
             </div>
             <div className="table-container" style={{ border: 0, borderRadius: 0 }}>
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Nama Pengguna</th>
-                    <th>Role</th>
-                    <th>Telepon</th>
-                    <th>Tanggal Terdaftar</th>
-                    <th>ID Profil</th>
+                    <th>Nama Travel</th>
+                    <th>Pemilik</th>
+                    <th>Jamaah</th>
+                    <th>Paket</th>
+                    <th>Status</th>
+                    <th>Tanggal Daftar</th>
+                    <th style={{ textAlign: 'right' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredUsers.map((user) => (
-                    <tr key={user.id}>
-                      <td style={{ fontWeight: 600 }}>{user.full_name || 'Nama belum tersedia'}</td>
-                      <td><span className="status-badge neutral">{roleLabel(user.role)}</span></td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{user.phone || '-'}</td>
-                      <td style={{ whiteSpace: 'nowrap', color: 'var(--text-muted)', fontSize: '0.84rem' }}>{formatDate(user.created_at)}</td>
+                  {filteredTravels.map((travel) => (
+                    <tr key={travel.id}>
                       <td>
-                        <code style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{user.id || '-'}</code>
+                        <div style={{ fontWeight: 650 }}>{travel.name || '-'}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                          {travel.email || travel.phone || 'Kontak belum tersedia'}
+                        </div>
+                      </td>
+                      <td>{travel.owner?.full_name || '-'}</td>
+                      <td style={{ fontWeight: 650 }}>{travel.jamaah_count ?? 0}</td>
+                      <td>{travel.package_count ?? 0}</td>
+                      <td>
+                        <span className={`status-badge ${STATUS_CLASS[travel.verification_status] || 'neutral'}`}>
+                          {STATUS_LABEL[travel.verification_status] || travel.verification_status || '-'}
+                        </span>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                        {formatDate(travel.created_at)}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`${basePath}/travel/${travel.id}`)}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            <Eye size={15} />
+                            <span>Detail</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`${basePath}/travel/${travel.id}/jamaah`)}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            <Users size={15} />
+                            <span>Jamaah</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

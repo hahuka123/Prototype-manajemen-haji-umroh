@@ -54,7 +54,7 @@ export default function JamaahPaketDetail() {
         <AlertCircle size={40} />
         <h3>Detail Paket Tidak Tersedia</h3>
         <p>{loadError}</p>
-        <Link to="/jamaah/marketplace" className="btn btn-secondary">Kembali ke Marketplace</Link>
+        <Link to="/jamaah/marketplace" className="btn btn-secondary">Kembali ke Daftar Travel</Link>
       </div>
     );
   }
@@ -128,6 +128,13 @@ export default function JamaahPaketDetail() {
             {travel.description && <p>{travel.description}</p>}
             {travel.address && <p><MapPin size={15} /> {travel.address}</p>}
             {!travel.description && !travel.address && <p>Informasi kontak dan deskripsi Travel belum tersedia.</p>}
+            <Link
+              to={`/jamaah/marketplace/travel/${travel.slug || travel.id}`}
+              className="btn btn-secondary btn-sm"
+              style={{ marginTop: '10px' }}
+            >
+              Lihat Semua Paket Travel Ini
+            </Link>
           </div>
         ) : (
           <p>{pkg.travel_name ? `${pkg.travel_name} terverifikasi sebagai penyelenggara paket ini.` : 'Informasi Travel belum tersedia.'}</p>

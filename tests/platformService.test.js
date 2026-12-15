@@ -128,19 +128,25 @@ describe('SAFAR Platform Service (Tahap D2)', () => {
     assert.equal('verified_at' in calls.updates[0].payload, false);
   });
 
-  it('6. Suspend hanya pada status verified dan sesuai kolom skema aktual', async () => {
+  it('6. Suspend hanya pada status verified dan wajib menyertakan alasan', async () => {
     const { client, calls } = buildMockSupabase({
       travelRow: { id: VALID_TRAVEL_ID, verification_status: 'verified' }
     });
     const svc = createPlatformService(client);
-    const res = await svc.suspendTravel(VALID_TRAVEL_ID);
+    const res = await svc.suspendTravel(VALID_TRAVEL_ID, 'Denda belum diselesaikan');
     assert.equal(res.verification_status, 'suspended');
+    assert.equal(calls.updates[0].payload.rejection_reason, 'Denda belum diselesaikan');
     assert.equal('suspension_reason' in calls.updates[0].payload, false);
+
+    await assert.rejects(() => svc.suspendTravel(VALID_TRAVEL_ID, '  '), /Alasan penangguhan wajib diisi/);
 
     const { client: pendingClient } = buildMockSupabase({
       travelRow: { id: VALID_TRAVEL_ID, verification_status: 'pending' }
     });
-    await assert.rejects(() => createPlatformService(pendingClient).suspendTravel(VALID_TRAVEL_ID), /berstatus "verified"/);
+    await assert.rejects(
+      () => createPlatformService(pendingClient).suspendTravel(VALID_TRAVEL_ID, 'Alasan uji'),
+      /berstatus "verified"/
+    );
   });
 
   it('7 & 8. Promosi Travel memakai RPC admin_grant_travel_role dengan kontrak void', async () => {
@@ -270,5 +276,45 @@ describe('SAFAR Platform Service (Tahap D2)', () => {
     assert.match(sql, /REVOKE ALL ON FUNCTION public\.get_travel_jamaah_counts\(\) FROM PUBLIC, anon;/);
     assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.get_travel_jamaah_counts\(\) TO authenticated;/);
     assert.doesNotMatch(sql, /\bnik\b|\bpassport_number\b|\bfull_name\b/i);
+  });
+
+  it('17. Daftar jamaah Travel memakai RPC khusus Platform Admin', async () => {
+    const { client, calls } = buildMockSupabase({
+      rpcData: [{
+        jamaah_id: '55555555-5555-4555-8555-555555555555',
+        full_name: 'Jamaah Contoh',
+        package_name: 'Umrah Reguler',
+        jamaah_status: 'Pendaftaran',
+        registered_at: '2026-12-15T08:00:00Z'
+      }]
+    });
+    const rows = await createPlatformService(client).getTravelJamaah(VALID_TRAVEL_ID);
+
+    assert.equal(calls.rpcs[0].fnName, 'get_platform_travel_jamaah');
+    assert.deepEqual(calls.rpcs[0].params, { p_travel_id: VALID_TRAVEL_ID });
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].full_name, 'Jamaah Contoh');
+  });
+
+  it('18. Error daftar jamaah diteruskan dengan konteks yang jelas', async () => {
+    const { client } = buildMockSupabase({
+      rpcError: { message: 'permission denied for function get_platform_travel_jamaah' }
+    });
+    await assert.rejects(
+      () => createPlatformService(client).getTravelJamaah(VALID_TRAVEL_ID),
+      /Gagal memuat daftar jamaah Travel: permission denied/
+    );
+  });
+
+  it('19. Migrasi direktori jamaah membatasi akses dan tidak membocorkan PII sensitif', () => {
+    const sqlPath = path.resolve(process.cwd(), 'supabase/migrations/20261215120000_platform_travel_jamaah_directory.sql');
+    const sql = fs.readFileSync(sqlPath, 'utf8');
+
+    assert.match(sql, /SECURITY DEFINER/);
+    assert.match(sql, /SET search_path = ''/);
+    assert.match(sql, /AND public\.is_platform_admin\(\)/);
+    assert.match(sql, /REVOKE ALL ON FUNCTION public\.get_platform_travel_jamaah\(UUID\) FROM PUBLIC, anon;/);
+    assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.get_platform_travel_jamaah\(UUID\) TO authenticated;/);
+    assert.doesNotMatch(sql, /j\.(nik|passport_number|address|phone)\b/i);
   });
 });

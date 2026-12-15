@@ -91,7 +91,7 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <Users size={19} />
-              <span>Manajemen Pengguna</span>
+              <span>Akun Travel</span>
             </NavLink>
           </>
         ) : isTravel ? (
@@ -180,7 +180,7 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <ShoppingBag size={19} />
-              <span>Cari Paket Haji & Umrah</span>
+              <span>Cari Travel & Paket</span>
             </NavLink>
 
             <NavLink 

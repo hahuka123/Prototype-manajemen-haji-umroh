@@ -145,6 +145,19 @@ export function createPlatformService(client = supabase) {
       };
     },
 
+    // Daftar jamaah per Travel untuk Platform Admin (hanya baca, tanpa PII sensitif)
+    async getTravelJamaah(travelId) {
+      const cleanId = validateUuid(travelId, 'ID Travel');
+      const { data, error } = await client.rpc('get_platform_travel_jamaah', {
+        p_travel_id: cleanId
+      });
+
+      if (error) {
+        throw new Error(`Gagal memuat daftar jamaah Travel: ${error.message}`);
+      }
+      return data || [];
+    },
+
     // 3. DOKUMEN LEGALITAS (Bucket privat 'travel-assets' via Signed URL)
     async getLegalDocumentUrl(path, travelId = null) {
       if (typeof path !== 'string' || !path.trim()) {
@@ -231,8 +244,13 @@ export function createPlatformService(client = supabase) {
       return data;
     },
 
-    async suspendTravel(travelId) {
+    async suspendTravel(travelId, reason) {
       const cleanId = validateUuid(travelId, 'ID Travel');
+      const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+      if (!cleanReason) {
+        throw new Error('Alasan penangguhan wajib diisi.');
+      }
+
       await getAuthenticatedUserId();
       const existing = await this.getTravelById(cleanId);
 
@@ -241,11 +259,12 @@ export function createPlatformService(client = supabase) {
       }
       validateTravelStatusTransition(existing.verification_status, 'suspended');
 
-      // Catatan skema: public.travels tidak memiliki kolom suspension_reason terpisah
+      // Trigger DB mewajibkan rejection_reason terisi untuk status suspended.
       const { data, error } = await client
         .from('travels')
         .update({
-          verification_status: 'suspended'
+          verification_status: 'suspended',
+          rejection_reason: cleanReason
         })
         .eq('id', cleanId)
         .select('*, owner:owner_profile_id ( id, full_name, phone, role )')

@@ -14,6 +14,7 @@ import Register from './pages/Register';
 import PlatformDashboard from './pages/platform/Dashboard';
 import PlatformTravelList from './pages/platform/TravelList';
 import PlatformTravelDetail from './pages/platform/TravelDetail';
+import PlatformTravelJamaah from './pages/platform/TravelJamaah';
 import PlatformPackageList from './pages/platform/PackageList';
 import PlatformUserList from './pages/platform/UserList';
 import PlatformPreviewShell from './pages/platform/PlatformPreviewShell';
@@ -42,6 +43,7 @@ import JamaahPembayaran from './pages/jamaah/Pembayaran';
 import JamaahAjukanPembayaran from './pages/jamaah/AjukanPembayaran';
 import JamaahJadwal from './pages/jamaah/Jadwal';
 import JamaahMarketplace from './pages/jamaah/Marketplace';
+import JamaahTravelStorefront from './pages/jamaah/TravelStorefront';
 import JamaahPaketDetail from './pages/jamaah/PaketDetail';
 
 // Komponen penentu redirect awal berdasarkan role.
@@ -123,12 +125,16 @@ export default function App() {
                 element={<PlatformTravelDetail service={previewPlatformService} basePath="/platform-preview" />}
               />
               <Route
+                path="travel/:id/jamaah"
+                element={<PlatformTravelJamaah service={previewPlatformService} basePath="/platform-preview" />}
+              />
+              <Route
                 path="paket"
                 element={<PlatformPackageList service={previewPlatformService} />}
               />
               <Route
                 path="pengguna"
-                element={<PlatformUserList service={previewPlatformService} />}
+                element={<PlatformUserList service={previewPlatformService} basePath="/platform-preview" />}
               />
             </Route>
           )}
@@ -146,6 +152,7 @@ export default function App() {
             <Route path="dashboard" element={<PlatformDashboard />} />
             <Route path="travel" element={<PlatformTravelList />} />
             <Route path="travel/:id" element={<PlatformTravelDetail />} />
+            <Route path="travel/:id/jamaah" element={<PlatformTravelJamaah />} />
             <Route path="paket" element={<PlatformPackageList />} />
             <Route path="pengguna" element={<PlatformUserList />} />
           </Route>
@@ -190,6 +197,7 @@ export default function App() {
             <Route path="pembayaran/ajukan" element={<JamaahAjukanPembayaran />} />
             <Route path="jadwal" element={<JamaahJadwal />} />
             <Route path="marketplace" element={<JamaahMarketplace />} />
+            <Route path="marketplace/travel/:slug" element={<JamaahTravelStorefront />} />
             <Route path="marketplace/paket/:id" element={<JamaahPaketDetail />} />
           </Route>
 
