@@ -4,16 +4,14 @@ Dokumen ini menjelaskan cara mengaktifkan login Google dan cara memberikan role
 akun pada prototype SAFAR. Database aktif: project Supabase **safar hajj**
 (`damfaijgeewuztuaalzc`).
 
-> **Status 13 Desember 2026:** kode tombol Google di aplikasi sudah siap, tetapi
-> provider Google **belum aktif** di project Supabase. Uji langsung ke endpoint
-> OAuth mengembalikan:
+> **Status 15 Desember 2026:** login Google sudah aktif dan diuji di
+> `https://prototype-projek.vercel.app`. Site URL Supabase sudah diarahkan ke
+> domain Vercel dan redirect URL lokal + produksi sudah masuk allowlist.
 >
-> ```json
-> {"code":400,"error_code":"validation_failed","msg":"Unsupported provider: provider is not enabled"}
-> ```
->
-> Artinya langkah pada bagian 2 di bawah belum dijalankan. Login Google baru bisa
-> dipakai setelah provider diaktifkan dan redirect URL didaftarkan.
+> Yang **belum** tersedia: portal UI untuk role `kemenhaj_verifier`. Role dan
+> RPC verifikasinya sudah ada di database, tetapi aplikasi web belum punya
+> halaman verifikator. Jangan memberi role ini ke akun demo sampai portalnya
+> dibangun, karena frontend akan menolak role yang belum dikenali.
 
 ---
 
@@ -108,7 +106,23 @@ membuat baris `profiles` dengan role `jamaah`.
    ```sql
    select public.admin_grant_travel_role('UUID_AKUN_TRAVEL');
    ```
-3. Travel melengkapi profil travel dan mengajukan izin PPIU/PIHK.
+   Bila Platform Admin belum ada, jalankan sekali di **SQL Editor** Supabase:
+   ```sql
+   update public.profiles
+   set role = 'travel'
+   where id = 'UUID_AKUN_TRAVEL';
+   ```
+3. Travel login ulang, lalu buka **Profil & Verifikasi**. Simpan profil travel
+   (nama, alamat, kontak, logo, dokumen legal). Baris `travels` dibuat otomatis
+   oleh halaman itu dengan status `draft`.
+4. Ajukan verifikasi. Setelah diajukan, status travel menjadi `pending` dan
+   menunggu keputusan verifikator Kemenhaj/Kemenag.
+
+> Untuk demo katalog yang sudah berisi 4 paket, akun **Hanif HK** adalah pemilik
+> travel `Safar Travel Nusantara` yang sudah berstatus `verified`. Akun itu
+> sekarang masih ber-role `jamaah`. Ubah role-nya menjadi `travel` bila ingin
+> memperlihatkan portal travel; data jamaah seed tetap tersimpan dan dapat
+> dilihat lagi dengan mengembalikan role ke `jamaah`.
 
 ### 4.3 Akun Verifikator Kemenhaj/Kemenag
 
@@ -124,6 +138,11 @@ membuat baris `profiles` dengan role `jamaah`.
    ```sql
    select public.admin_revoke_verifier_role('UUID_AKUN_VERIFIKATOR');
    ```
+
+> **Belum ada portal verifikator di aplikasi web.** Database sudah siap
+> (`travel_licenses`, `travel_verification_reviews`, RPC `get_verifier_queue`,
+> `review_travel_license`), tetapi belum ada halaman React dan role ini belum
+> masuk `VALID_ROLES`. Akun dengan role ini akan ditolak frontend saat ini.
 
 ### 4.4 Bootstrap Platform Admin pertama
 
