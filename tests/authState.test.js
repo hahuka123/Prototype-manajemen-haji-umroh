@@ -238,7 +238,7 @@ describe('Auth profile resolution and session race protection', () => {
     assert.match(loginSource, /onClick=\{logout\}/);
     assert.match(loginSource, /disabled=\{profileRecovery\.isLoading\}/);
     assert.match(logoutMethod, /clearAuthState\(\)/);
-    assert.match(logoutMethod, /supabase\.auth\.signOut\(\)/);
+    assert.match(logoutMethod, /supabase\.auth\.signOut\(\{ scope: 'local' \}\)/);
     assert.match(registerSource, /await register\(cleanEmail, password, fullName, phone\)/);
     assert.match(authSource, /role: 'jamaah'/);
     assert.match(authSource, /signUp\(/);

@@ -216,7 +216,7 @@ APK release SAFAR Mobile dapat diunduh langsung dari web:
 - **Unduhan**: [`/downloads/safar-android.apk`](/downloads/safar-android.apk) (tautan yang sama tampil di halaman `/login`).
 - **Ukuran**: 53.960.412 byte (± 51,5 MB).
 - **Versi**: `1.0.0+1` (lihat `mobile/pubspec.yaml`).
-- **SHA-256**: `3c554fb6d555f3444754fcfb810c6f3808df02ae945fd3d9eb518c9bd15a4559`.
+- **SHA-256**: `8abc4fab0fdef274895d04999f54678dad7deba6b3c39af4d7eb44912430e70f`.
 - **Konfigurasi**: dibangun dengan `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` dari proyek Supabase SAFAR aktif (hanya memuat anon/publishable key, bukan service role atau API key provider AI).
 - **Signing**: memakai debug keystore Flutter untuk kebutuhan prototipe, sehingga **belum** layak dipublikasikan di Google Play.
 
@@ -298,7 +298,7 @@ Proyek ini juga memiliki modul **Machine Learning** pada direktori `ml/` untuk p
 | **Portal Admin Platform (Dashboard, Daftar & Verifikasi Travel)** | ✅ | ✅ Unit test & build | ⏳ Belum diuji E2E live | UI `/platform/paket` & `/platform/pengguna` (masih placeholder) |
 | **Preview Mode Admin Platform (`/platform-preview`)** | ✅ (Dev only) | ✅ Unit test & verifikasi stripping build | — | — |
 | **Halaman Publik Direktori Travel & Katalog Paket (`anon`)** | Backend RPC & service siap | ✅ Export service | ⏳ Belum diuji live | Halaman UI publik SAFAR |
-| **Unit Test & Build Frontend (`npm test` & `npm run build`)** | ✅ | ✅ `369/369` test lulus | - | - |
+| **Unit Test & Build Frontend (`npm test` & `npm run build`)** | ✅ | ✅ `375/375` test lulus | - | - |
 | **Portal Verifikator Kemenhaj/Kemenag (`/verifier/*`)** | ✅ | ✅ Unit test & build | ✅ Antrean, approve/reject izin, signed URL dokumen (web live) | - |
 | **SAFAR AI read-only (Web + Android)** | ✅ | ✅ Unit test web & Flutter, `flutter analyze` | ✅ Edge Function `safar-assistant` terdeploy | Provider AI eksternal aktif setelah secret diatur |
 | **Aplikasi Android (APK release)** | ✅ | ✅ `flutter analyze` & `flutter test` | ✅ APK release tersedia di `/downloads/safar-android.apk` | Signing produksi untuk Google Play |

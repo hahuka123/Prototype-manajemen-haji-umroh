@@ -384,13 +384,14 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }
 
-  // Logout resmi
+  // Logout resmi. `local` hanya mengakhiri sesi di perangkat ini agar logout
+  // di web tidak ikut mencabut sesi HP/tablet pengguna yang sama.
   async function logout() {
     localStorage.removeItem('demo_auth_user');
     clearAuthState();
     if (isConfigured) {
       try {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
       } catch (e) {
         console.warn('Sign out error:', e);
       }

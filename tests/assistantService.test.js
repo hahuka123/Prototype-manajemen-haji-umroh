@@ -161,4 +161,53 @@ describe('SAFAR AI web service', () => {
     });
     await assert.rejects(() => offline.ask('halo'), /Periksa koneksi Anda/);
   });
+
+  it('10. Memperbarui sesi sekali saat token ditolak lalu mengulang pertanyaan', async () => {
+    let calls = 0;
+    let refreshed = 0;
+    const client = {
+      auth: {
+        refreshSession: async () => {
+          refreshed += 1;
+          return { data: { session: { access_token: 'token-baru' } }, error: null };
+        },
+        signOut: async () => {}
+      },
+      functions: {
+        invoke: async () => {
+          calls += 1;
+          if (calls === 1) {
+            return { data: null, error: { context: { status: 401 } } };
+          }
+          return {
+            data: { ok: true, mode: 'rules', reply: 'Setelah refresh.', disclaimer: 'Read-only.' },
+            error: null
+          };
+        }
+      }
+    };
+
+    const result = await createAssistantService(client).ask('halo');
+    assert.equal(result.reply, 'Setelah refresh.');
+    assert.equal(refreshed, 1);
+    assert.equal(calls, 2);
+  });
+
+  it('11. Logout lokal saat refresh sesi gagal agar pengguna login ulang', async () => {
+    let scope = null;
+    const client = {
+      auth: {
+        refreshSession: async () => ({ data: { session: null }, error: new Error('refresh gagal') }),
+        signOut: async (options) => {
+          scope = options?.scope ?? 'default';
+        }
+      },
+      functions: {
+        invoke: async () => ({ data: null, error: { context: { status: 401 } } })
+      }
+    };
+
+    await assert.rejects(() => createAssistantService(client).ask('halo'), /login ulang/i);
+    assert.equal(scope, 'local');
+  });
 });

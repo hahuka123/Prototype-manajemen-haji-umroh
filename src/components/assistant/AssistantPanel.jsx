@@ -54,7 +54,7 @@ function nextMessageId(prefix) {
   return `${prefix}-${Date.now()}-${messageSequence}`;
 }
 
-export default function AssistantPanel({ role, enabled = true }) {
+export default function AssistantPanel({ role, userId, enabled = true }) {
   const supported = ASSISTANT_SUPPORTED_ROLES.includes(role);
   const content = supported ? ROLE_CONTENT[role] : null;
   const [open, setOpen] = useState(false);
@@ -63,19 +63,60 @@ export default function AssistantPanel({ role, enabled = true }) {
   const [busy, setBusy] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const loadedKeyRef = useRef(null);
+
+  const storageKey = `safar-ai-chat:${userId || 'anon'}:${role || 'none'}`;
+
+  function greetingMessage() {
+    if (!content) return null;
+    return {
+      id: nextMessageId('assistant'),
+      sender: 'assistant',
+      text: content.greeting
+    };
+  }
+
+  function readStoredMessages() {
+    if (!content) return null;
+    if (typeof window === 'undefined' || !window.sessionStorage) return null;
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) return null;
+      const valid = parsed.filter(
+        (item) =>
+          item &&
+          typeof item.id === 'string' &&
+          (item.sender === 'user' || item.sender === 'assistant') &&
+          typeof item.text === 'string'
+      );
+      return valid.length ? valid : null;
+    } catch {
+      return null;
+    }
+  }
 
   useEffect(() => {
     if (!content) return;
-    setMessages([
-      {
-        id: nextMessageId('assistant'),
-        sender: 'assistant',
-        text: content.greeting
-      }
-    ]);
+    loadedKeyRef.current = storageKey;
+    const stored = readStoredMessages();
+    setMessages(stored || [greetingMessage()]);
     setDraft('');
     setBusy(false);
-  }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [role, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!content || !messages.length) return;
+    if (loadedKeyRef.current !== storageKey) return;
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    try {
+      // Simpan maksimal 60 pesan terakhir; percakapan tetap hanya di tab ini.
+      window.sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-60)));
+    } catch {
+      // sessionStorage bisa penuh/diblokir; chat tetap berjalan di memori.
+    }
+  }, [messages, storageKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return undefined;
@@ -132,7 +173,8 @@ export default function AssistantPanel({ role, enabled = true }) {
           id: nextMessageId('assistant'),
           sender: 'assistant',
           text: error?.message || 'SAFAR AI belum dapat menjawab pertanyaan Anda.',
-          isError: true
+          isError: true,
+          retryText: message
         }
       ]);
     } finally {
@@ -165,6 +207,15 @@ export default function AssistantPanel({ role, enabled = true }) {
         {open ? <X size={20} /> : <Sparkles size={20} />}
         <span>{open ? 'Tutup' : 'SAFAR AI'}</span>
       </button>
+
+      {open && (
+        <button
+          type="button"
+          className="assistant-backdrop"
+          aria-label="Tutup SAFAR AI"
+          onClick={() => setOpen(false)}
+        />
+      )}
 
       {open && (
         <section
@@ -211,6 +262,16 @@ export default function AssistantPanel({ role, enabled = true }) {
                   <span className="assistant-mode">
                     {message.mode === 'provider' ? 'Model AI' : 'Panduan lokal'}
                   </span>
+                )}
+                {message.isError && message.retryText && (
+                  <button
+                    type="button"
+                    className="assistant-retry"
+                    onClick={() => sendMessage(message.retryText)}
+                    disabled={busy}
+                  >
+                    Coba lagi
+                  </button>
                 )}
               </div>
             ))}

@@ -64,6 +64,46 @@ export function friendlyAssistantStatusMessage(status) {
   return FRIENDLY_UNAVAILABLE;
 }
 
+export const ASSISTANT_SESSION_EXPIRED =
+  'Sesi login Anda sudah berakhir. Silakan login ulang untuk melanjutkan.';
+
+// JWT bisa ditolak bila sesi di perangkat lain sudah logout (revoked) atau
+// token kedaluwarsa. Deteksi ini dipakai untuk mencoba refresh sekali sebelum
+// memaksa pengguna login ulang.
+export function isAssistantSessionError(error) {
+  if (!error) return false;
+  if (error.status === 401) return true;
+  const message = typeof error.message === 'string' ? error.message.toLowerCase() : '';
+  return (
+    message.includes('sesi') &&
+    (message.includes('berakhir') || message.includes('tidak valid') || message.includes('login kembali'))
+  );
+}
+
+async function refreshAssistantSession(client) {
+  const auth = client?.auth;
+  if (!auth || typeof auth.refreshSession !== 'function') return false;
+  try {
+    const { data, error } = await auth.refreshSession();
+    return !error && Boolean(data?.session?.access_token);
+  } catch {
+    return false;
+  }
+}
+
+async function signOutAssistantSession(client) {
+  const auth = client?.auth;
+  if (!auth || typeof auth.signOut !== 'function') return;
+  try {
+    // `local` hanya membersihkan sesi perangkat ini; sesi tab/perangkat lain
+    // milik pengguna tidak ikut dicabut.
+    await auth.signOut({ scope: 'local' });
+  } catch {
+    // Abaikan: pemanggil tetap menampilkan pesan login ulang.
+  }
+}
+
+
 async function extractFunctionError(error) {
   const context = error?.context;
   let status = typeof context?.status === 'number' ? context.status : null;
@@ -184,12 +224,29 @@ export function createAssistantService(client = supabase) {
       const message = validateAssistantMessage(rawMessage);
 
       let lastError = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+      let sessionRetried = false;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
           return await request(message);
         } catch (error) {
-          lastError = normalizeFailure(error);
-          if (!isRetryable(lastError) || attempt === 1) break;
+          const failure = normalizeFailure(error);
+
+          if (isAssistantSessionError(failure)) {
+            if (!sessionRetried) {
+              sessionRetried = true;
+              if (await refreshAssistantSession(client)) {
+                continue;
+              }
+            }
+            await signOutAssistantSession(client);
+            const expired = new Error(ASSISTANT_SESSION_EXPIRED);
+            expired.status = 401;
+            expired.sessionExpired = true;
+            throw expired;
+          }
+
+          lastError = failure;
+          if (!isRetryable(failure) || attempt === 2) break;
           await delay(ASSISTANT_RETRY_DELAY_MS);
         }
       }

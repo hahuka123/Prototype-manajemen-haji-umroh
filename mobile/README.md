@@ -45,7 +45,7 @@ kebutuhan prototipe; bukan untuk publikasi Google Play.
 
 - Build terakhir: 16 Desember 2026, `1.0.0+1`
 - Ukuran: 53.960.412 byte (± 51,5 MB)
-- SHA-256: `3c554fb6d555f3444754fcfb810c6f3808df02ae945fd3d9eb518c9bd15a4559`
+- SHA-256: `8abc4fab0fdef274895d04999f54678dad7deba6b3c39af4d7eb44912430e70f`
 - Isi: SAFAR AI untuk `jamaah`, `travel`, dan `platform_admin`
 
 Setelah `flutter build apk --release` selesai, salin

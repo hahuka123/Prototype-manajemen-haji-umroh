@@ -6,7 +6,7 @@ import AssistantPanel from './assistant/AssistantPanel';
 import { useAuth } from '../hooks/useAuth';
 
 export default function Layout() {
-  const { role, isConfigured, isDemo } = useAuth();
+  const { role, user, isConfigured, isDemo } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -53,7 +53,11 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
-      <AssistantPanel role={role} enabled={isConfigured && !isDemo} />
+      <AssistantPanel
+        role={role}
+        userId={user?.id}
+        enabled={isConfigured && !isDemo}
+      />
     </div>
   );
 }
