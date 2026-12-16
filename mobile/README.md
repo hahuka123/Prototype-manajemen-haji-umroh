@@ -44,9 +44,9 @@ APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
 kebutuhan prototipe; bukan untuk publikasi Google Play.
 
 - Build terakhir: 16 Desember 2026, `1.0.0+1`
-- Ukuran: 53.960.412 byte (± 51,5 MB)
-- SHA-256: `8abc4fab0fdef274895d04999f54678dad7deba6b3c39af4d7eb44912430e70f`
-- Isi: SAFAR AI untuk `jamaah`, `travel`, dan `platform_admin`
+- Ukuran: 54.010.072 byte (± 51,5 MB)
+- SHA-256: `23e4ecd07a1c0483e804fcc72157e74e3c8e49d0ae38b99678bc9526bf7c7558`
+- Isi: SAFAR AI untuk `jamaah`, `travel`, dan `platform_admin`, login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
 
 Setelah `flutter build apk --release` selesai, salin
 `build/app/outputs/flutter-apk/app-release.apk` ke
@@ -72,8 +72,22 @@ aplikasi dipakai. Bila Remote belum memiliki tabel/view/RPC/bucket atau RLS
 yang diperlukan, fitur akan menampilkan error dari Supabase; aplikasi tidak
 menonaktifkan RLS atau mengubah database.
 
-Aplikasi Android saat ini hanya memakai login email/kata sandi. Google OAuth
-tersedia di web dan belum diimplementasikan pada Flutter.
+## Login Google di Android
+
+Halaman login menampilkan tombol **Masuk dengan Google** (Supabase OAuth) di
+samping formulir email/kata sandi. Tombol mata pada kolom kata sandi dapat
+menampilkan atau menyembunyikan sandi yang diketik.
+
+OAuth memakai custom scheme `safar://login-callback` yang terdaftar pada
+`android/app/src/main/AndroidManifest.xml` (intent-filter VIEW/BROWSABLE).
+Pastikan URL berikut ada di Supabase Dashboard → Authentication → URL
+Configuration untuk proyek yang dipakai:
+
+- Site URL: `https://safar-hajj.vercel.app`
+- Redirect URLs: `safar://login-callback`, `https://safar-hajj.vercel.app/**`
+
+Akun yang dibuat lewat Google tidak memiliki kata sandi; gunakan tombol Google
+yang sama di web dan Android.
 
 ## Pengujian
 

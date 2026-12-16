@@ -106,7 +106,10 @@ Prasyarat: **Node.js** versi `18.x` atau lebih baru dan proyek **Supabase** akti
 
 ## Tata Cara Login SAFAR
 
-Aplikasi SAFAR menggunakan autentikasi email/kata sandi dan **Google OAuth** melalui **Supabase Auth** (`/login`). Login Google tidak diwajibkan dan tidak meminta NIK. Role tetap dibaca dari `public.profiles`, bukan dari metadata Google.
+Aplikasi SAFAR web dan Android menggunakan autentikasi **Google OAuth** serta email/kata sandi melalui **Supabase Auth** (`/login`). Login Google tidak diwajibkan dan tidak meminta NIK. Role tetap dibaca dari `public.profiles`, bukan dari metadata Google.
+
+> [!NOTE]
+> Akun yang dibuat melalui **Masuk dengan Google** tidak memiliki kata sandi. Gunakan kembali tombol **Masuk dengan Google** pada web maupun Android; login email/kata sandi hanya untuk akun yang mendaftar lewat `/register`.
 
 > [!IMPORTANT]
 > Pendaftaran akun baru melalui halaman publik `/register` **selalu** menghasilkan role `jamaah`. Akun `platform_admin`, `travel`, dan `kemenhaj_verifier` tidak dapat dibuat melalui registrasi publik dan harus disediakan melalui provisioning yang sah.
@@ -214,16 +217,16 @@ Prototype-manajemen-haji-umroh/
 APK release SAFAR Mobile dapat diunduh langsung dari web:
 
 - **Unduhan**: [`/downloads/safar-android.apk`](/downloads/safar-android.apk) (tautan yang sama tampil di halaman `/login`).
-- **Ukuran**: 53.960.412 byte (± 51,5 MB).
+- **Ukuran**: 54.010.072 byte (± 51,5 MB).
 - **Versi**: `1.0.0+1` (lihat `mobile/pubspec.yaml`).
-- **SHA-256**: `8abc4fab0fdef274895d04999f54678dad7deba6b3c39af4d7eb44912430e70f`.
+- **SHA-256**: `23e4ecd07a1c0483e804fcc72157e74e3c8e49d0ae38b99678bc9526bf7c7558`.
 - **Konfigurasi**: dibangun dengan `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` dari proyek Supabase SAFAR aktif (hanya memuat anon/publishable key, bukan service role atau API key provider AI).
 - **Signing**: memakai debug keystore Flutter untuk kebutuhan prototipe, sehingga **belum** layak dipublikasikan di Google Play.
 
 ### Cara memasang
 1. Unduh APK dari tautan di atas (atau dari tautan "Unduh aplikasi Android" pada halaman login).
 2. Buka file `safar-android.apk`; izinkan "Instal dari sumber tidak dikenal" bila diminta.
-3. Login memakai akun SAFAR yang sama seperti versi web (email/kata sandi).
+3. Login memakai akun SAFAR yang sama seperti versi web melalui **Masuk dengan Google** atau email/kata sandi. Tombol mata pada kolom kata sandi dapat digunakan untuk memeriksa sandi yang diketik.
 
 ### Cakupan role mobile
 - `jamaah`: marketplace travel-first, booking request, dokumen, tagihan/pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
@@ -298,10 +301,10 @@ Proyek ini juga memiliki modul **Machine Learning** pada direktori `ml/` untuk p
 | **Portal Admin Platform (Dashboard, Daftar & Verifikasi Travel)** | ✅ | ✅ Unit test & build | ⏳ Belum diuji E2E live | UI `/platform/paket` & `/platform/pengguna` (masih placeholder) |
 | **Preview Mode Admin Platform (`/platform-preview`)** | ✅ (Dev only) | ✅ Unit test & verifikasi stripping build | — | — |
 | **Halaman Publik Direktori Travel & Katalog Paket (`anon`)** | Backend RPC & service siap | ✅ Export service | ⏳ Belum diuji live | Halaman UI publik SAFAR |
-| **Unit Test & Build Frontend (`npm test` & `npm run build`)** | ✅ | ✅ `375/375` test lulus | - | - |
+| **Unit Test & Build Frontend (`npm test` & `npm run build`)** | ✅ | ✅ `380/380` test lulus | - | - |
 | **Portal Verifikator Kemenhaj/Kemenag (`/verifier/*`)** | ✅ | ✅ Unit test & build | ✅ Antrean, approve/reject izin, signed URL dokumen (web live) | - |
 | **SAFAR AI read-only (Web + Android)** | ✅ | ✅ Unit test web & Flutter, `flutter analyze` | ✅ Edge Function `safar-assistant` terdeploy | Provider AI eksternal aktif setelah secret diatur |
-| **Aplikasi Android (APK release)** | ✅ | ✅ `flutter analyze` & `flutter test` | ✅ APK release tersedia di `/downloads/safar-android.apk` | Signing produksi untuk Google Play |
+| **Aplikasi Android (APK release)** | ✅ | ✅ `flutter analyze` & `flutter test` | ✅ APK release tersedia di `/downloads/safar-android.apk` (Google OAuth + email/kata sandi) | Signing produksi untuk Google Play |
 
 ---
 

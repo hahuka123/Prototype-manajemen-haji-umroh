@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/config/supabase_config.dart';
+
 const validSafarRoles = {'platform_admin', 'travel', 'jamaah'};
 const webOnlySafarRoles = {'kemenhaj_verifier'};
 
@@ -18,6 +20,8 @@ class AuthController extends ChangeNotifier {
   bool loading = true;
   String? error;
   int _loadVersion = 0;
+  String? _profileLoadUserId;
+  Future<void>? _profileLoadFuture;
 
   String? get role => profile?['role'] as String?;
   User? get user => _client.auth.currentUser;
@@ -45,6 +49,29 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> _loadTrustedProfile(
+    String userId, {
+    bool signOutWhenInvalid = false,
+  }) {
+    final pending = _profileLoadFuture;
+    if (pending != null && _profileLoadUserId == userId) {
+      return pending;
+    }
+    late final Future<void> tracked;
+    tracked = _performLoadTrustedProfile(
+      userId,
+      signOutWhenInvalid: signOutWhenInvalid,
+    ).whenComplete(() {
+      if (identical(_profileLoadFuture, tracked)) {
+        _profileLoadFuture = null;
+        _profileLoadUserId = null;
+      }
+    });
+    _profileLoadUserId = userId;
+    _profileLoadFuture = tracked;
+    return tracked;
+  }
+
+  Future<void> _performLoadTrustedProfile(
     String userId, {
     bool signOutWhenInvalid = false,
   }) async {
@@ -123,6 +150,18 @@ class AuthController extends ChangeNotifier {
       loading = false;
       notifyListeners();
       rethrow;
+    }
+  }
+
+  Future<void> signInWithGoogle() async {
+    final launched = await _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: SupabaseConfig.oauthRedirectUrl,
+      authScreenLaunchMode: LaunchMode.externalApplication,
+      queryParams: const {'prompt': 'select_account'},
+    );
+    if (!launched) {
+      throw const AuthException('Tidak dapat membuka layar login Google.');
     }
   }
 

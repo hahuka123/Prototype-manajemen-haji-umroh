@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { getProfileRecoveryState } from '../hooks/authProfileResolver';
-import { Lock, Mail, ShieldCheck, UserCheck, AlertCircle, Loader2, RefreshCw, LogOut, Download } from 'lucide-react';
+import { Lock, Mail, ShieldCheck, UserCheck, AlertCircle, Loader2, RefreshCw, LogOut, Download, Eye, EyeOff } from 'lucide-react';
 
 function GoogleIcon() {
   return (
@@ -18,6 +18,7 @@ function GoogleIcon() {
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -338,11 +339,12 @@ export default function Login() {
             <div style={{ position: 'relative' }}>
               <input
                 id="login-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 className="form-input"
-                style={{ paddingLeft: '40px' }}
+                style={{ paddingLeft: '40px', paddingRight: '44px' }}
                 placeholder="••••••••"
+                autoComplete="current-password"
                 value={password}
                 disabled={isSubmitting}
                 onChange={(e) => setPassword(e.target.value)}
@@ -354,6 +356,28 @@ export default function Login() {
                 transform: 'translateY(-50%)',
                 color: 'var(--text-muted)'
               }} />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                style={{
+                  position: 'absolute',
+                  right: '8px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '6px',
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer'
+                }}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </div>
           </div>
 

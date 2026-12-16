@@ -247,7 +247,7 @@ export function AuthProvider({ children }) {
 
     if (error) {
       if (error.message.includes('Invalid login credentials')) {
-        throw new Error('Email atau kata sandi salah. Silakan periksa kembali.');
+        throw new Error('Email atau kata sandi salah. Jika akun Anda terdaftar lewat Google, gunakan tombol "Masuk dengan Google".');
       } else if (error.message.includes('Email not confirmed')) {
         throw new Error('Email belum dikonfirmasi. Silakan periksa kotak masuk email Anda.');
       }
