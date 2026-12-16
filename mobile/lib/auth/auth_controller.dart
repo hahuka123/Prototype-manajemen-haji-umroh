@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const validSafarRoles = {'platform_admin', 'travel', 'jamaah'};
+const webOnlySafarRoles = {'kemenhaj_verifier'};
 
 class AuthController extends ChangeNotifier {
   AuthController(this._client) {
@@ -61,9 +62,15 @@ class AuthController extends ChangeNotifier {
       final databaseRole = result?['role'] as String?;
       if (result == null || !validSafarRoles.contains(databaseRole)) {
         profile = null;
-        error = result == null
-            ? 'Profil SAFAR untuk akun ini belum tersedia.'
-            : 'Role profil tidak dikenali. Hubungi administrator SAFAR.';
+        if (result != null && webOnlySafarRoles.contains(databaseRole)) {
+          error =
+              'Portal Verifikator Kemenhaj/Kemenag hanya tersedia di aplikasi '
+              'web SAFAR. Silakan masuk melalui browser.';
+        } else {
+          error = result == null
+              ? 'Profil SAFAR untuk akun ini belum tersedia.'
+              : 'Role profil tidak dikenali. Hubungi administrator SAFAR.';
+        }
         if (signOutWhenInvalid) await _client.auth.signOut();
         return;
       }

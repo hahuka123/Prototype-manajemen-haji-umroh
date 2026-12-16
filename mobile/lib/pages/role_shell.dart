@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_controller.dart';
 import '../core/theme/app_theme.dart';
 import '../data/repositories/safar_repository.dart';
+import 'assistant_page.dart';
 import 'section_page.dart';
 
 class RoleShell extends StatefulWidget {
@@ -32,6 +33,7 @@ class _RoleShellState extends State<RoleShell> {
     _Section('Tagihan', Icons.receipt_long_outlined),
     _Section('Jadwal', Icons.event_note_outlined),
     _Section('Notifikasi', Icons.notifications_none),
+    _Section('SAFAR AI', Icons.auto_awesome_outlined),
   ];
   static const _travelSections = [
     _Section('Beranda', Icons.home_outlined),
@@ -41,11 +43,13 @@ class _RoleShellState extends State<RoleShell> {
     _Section('Pembayaran', Icons.payments_outlined),
     _Section('Jadwal', Icons.event_note_outlined),
     _Section('Notifikasi', Icons.notifications_none),
+    _Section('SAFAR AI', Icons.auto_awesome_outlined),
   ];
   static const _platformSections = [
     _Section('Beranda', Icons.home_outlined),
     _Section('Travel', Icons.apartment_outlined),
     _Section('Pengguna', Icons.people_outline),
+    _Section('SAFAR AI', Icons.auto_awesome_outlined),
   ];
 
   List<_Section> get _sections => switch (widget.profile['role']) {
@@ -116,13 +120,20 @@ class _RoleShellState extends State<RoleShell> {
           ),
         ],
       ),
-      body: SectionPage(
-        key: ValueKey('${widget.profile['role']}-${section.title}'),
-        role: widget.profile['role'] as String,
-        profile: widget.profile,
-        section: section.title,
-        repository: widget.repository,
-      ),
+      body: section.title == 'SAFAR AI'
+          ? AssistantPage(
+              key: ValueKey('${widget.profile['role']}-SAFAR AI'),
+              role: widget.profile['role'] as String,
+              profile: widget.profile,
+              repository: widget.repository,
+            )
+          : SectionPage(
+              key: ValueKey('${widget.profile['role']}-${section.title}'),
+              role: widget.profile['role'] as String,
+              profile: widget.profile,
+              section: section.title,
+              repository: widget.repository,
+            ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) =>

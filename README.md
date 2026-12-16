@@ -3,12 +3,13 @@
 **SAFAR** adalah platform digital berbasis web yang menghubungkan calon **Jamaah** dengan **Mitra Travel** terverifikasi, sekaligus menyediakan sistem manajemen operasional terpadu untuk pengelolaan paket perjalanan, kuota, jadwal, dokumen persyaratan, pembayaran (penuh/cicilan), dan pengawasan oleh **Admin Platform**.
 
 - **Repository GitHub**: https://github.com/hahuka123/Prototype-manajemen-haji-umroh.git
-- **Deployment Web**: https://prototype-projek.vercel.app
-- **Teknologi Utama**: React `19.2`, Vite `8.3`, JavaScript (ESModules), Vanilla CSS, Supabase (PostgreSQL, Authentication, Storage, Row Level Security, RPC), Vercel, dan Python (`ml/` pipeline Machine Learning).
+- **Deployment Web**: https://safar-hajj.vercel.app
+- **Teknologi Utama**: React `19.2`, Vite `8.3`, JavaScript (ESModules), Vanilla CSS, Supabase (PostgreSQL, Authentication, Storage, Row Level Security, RPC, Edge Functions), Vercel, dan Python (`ml/` pipeline Machine Learning).
 - **Aplikasi Android**: Flutter di direktori [`mobile/`](./mobile/), sebagai aplikasi pelengkap yang memakai proyek Supabase SAFAR yang sama.
+- **Unduh APK Android**: [safar-android.apk](/downloads/safar-android.apk) (release build, memakai proyek Supabase SAFAR).
 
 > [!NOTE]
-> Aplikasi Android Flutter tersedia pada [`mobile/`](./mobile/). Integrasi Supabase Remote tetap memerlukan verifikasi staging tersendiri; lihat [panduan mobile](./mobile/README.md).
+> Aplikasi Android Flutter tersedia pada [`mobile/`](./mobile/) dan dapat diunduh sebagai APK release pada tautan di atas. APK dibangun dengan `--dart-define` proyek Supabase SAFAR aktif, ditandatangani dengan debug key untuk kebutuhan prototipe, dan mencakup role `jamaah`, `travel`, `platform_admin`, serta SAFAR AI. Role verifikator tetap khusus web.
 
 ---
 
@@ -21,6 +22,7 @@
 - [Tata Cara Login SAFAR](#tata-cara-login-safar)
 - [Preview Mode Admin Platform (Development Only)](#preview-mode-admin-platform-development-only)
 - [Struktur Proyek](#struktur-proyek)
+- [Aplikasi Android (APK)](#aplikasi-android-apk)
 - [Machine Learning dan AI](#machine-learning-dan-ai)
 - [Keamanan](#keamanan)
 - [Status Pengembangan](#status-pengembangan)
@@ -51,19 +53,21 @@ SAFAR dirancang untuk menjawab kebutuhan transparansi dan tata kelola biro perja
 | **Notifikasi In-App** | Aktif (UI + Service + SQL) | Notifikasi persisten otomatis melalui trigger PostgreSQL (scoped per Travel & Jamaah) dengan penandaan dibaca aman via RPC. |
 | **Dashboard Admin Platform** | Aktif (Dashboard & Travel) | Statistik platform (`getPlatformStats`), daftar & filter Travel, serta verifikasi detail Travel. Modul UI `/platform/paket` & `/platform/pengguna` masih placeholder (service sudah tersedia). |
 | **Direktori Travel & Katalog Publik** | Backend & Service Siap | 4 RPC publik aman tanpa PII (`get_public_travels`, `get_public_packages`, `get_public_package_schedules`, `get_public_packages_registered_counts`) dan method di `packageService.js` sudah tersedia; halaman UI publik terpisah belum dibuat. |
+| **SAFAR AI (read-only)** | Aktif (Web + Android) | Panel asisten pada portal Jamaah, Travel, dan Platform Admin. Klien hanya mengirim pertanyaan; Edge Function `safar-assistant` memvalidasi JWT, mengambil konteks minimum via RPC `get_assistant_context()` (role/tenant-scoped, tanpa PII), lalu memakai provider AI server-side atau panduan lokal deterministik bila secret provider belum diatur. Tidak ada aksi mutasi dan tidak ada riwayat percakapan. |
 | **Machine Learning Prediksi Cicilan** | Pipeline & Viewer Siap | Pipeline Python (`ml/`) untuk prediksi risiko keterlambatan cicilan (Logistic Regression) dan tampilan hasil di Dashboard Travel (`mlService.js`), menunggu dataset riil untuk pelatihan aktif. |
 
 ---
 
 ## Jenis Pengguna dan Hak Akses
 
-SAFAR menggunakan tiga nilai role resmi pada tabel `public.profiles` (`user_role` enum):
+SAFAR menggunakan empat nilai role resmi pada tabel `public.profiles` (`user_role` enum):
 
 | Role (`profiles.role`) | Peran | Prefix Rute | Batas Akses & Isolasi Data |
 | :--- | :--- | :--- | :--- |
-| **`platform_admin`** | Admin Platform | `/platform/*` | Mengelola verifikasi Travel (`travels`), membaca dokumen legalitas di bucket privat `travel-assets`, memoderasi status publikasi paket, memantau pengguna, dan melihat statistik platform. |
-| **`travel`** | Mitra Travel | `/travel/*` | Mengelola profil Travel miliknya sendiri (`owner_profile_id = auth.uid()`), membuat paket & jadwal miliknya, mengelola data jamaah, dokumen, pembayaran, dan termin cicilan **khusus pada tenant miliknya** (tidak dapat mengakses data Travel lain). |
-| **`jamaah`** | Jamaah | `/jamaah/*` | Melihat paket terpublikasi dari Travel `verified`, melengkapi data diri, mengunggah dokumen pribadi, mengajukan pembayaran transfer, serta melihat tagihan dan jadwal paket yang diikutinya. |
+| **`platform_admin`** | Admin Platform | `/platform/*` | Mengelola akun Travel, memantau jumlah jamaah agregat, memoderasi status publikasi paket, dan menangguhkan Travel terverifikasi dengan alasan wajib. Platform Admin **tidak** memberikan status `verified` atau memutuskan izin. |
+| **`travel`** | Mitra Travel | `/travel/*` | Mengelola profil Travel miliknya sendiri (`owner_profile_id = auth.uid()`), mengajukan izin PPIU/PIHK, membuat paket & jadwal miliknya, mengelola data jamaah, dokumen, pembayaran, dan termin cicilan **khusus pada tenant miliknya** (tidak dapat mengakses data Travel lain). |
+| **`kemenhaj_verifier`** | Verifikator Kemenhaj/Kemenag | `/verifier/*` | Meninjau antrean izin PPIU/PIHK, melihat riwayat legalitas Travel, menyetujui/menolak izin, dan menangguhkan Travel. Tidak dapat mengakses PII jamaah, order, dokumen jamaah, atau pembayaran. |
+| **`jamaah`** | Jamaah | `/jamaah/*` | Melihat Travel terverifikasi dan paket terpublikasi, membuat booking request, melengkapi data diri dan dokumen, mengunggah bukti transfer manual, serta melihat tagihan dan jadwal paketnya. |
 
 ---
 
@@ -102,10 +106,10 @@ Prasyarat: **Node.js** versi `18.x` atau lebih baru dan proyek **Supabase** akti
 
 ## Tata Cara Login SAFAR
 
-Aplikasi SAFAR menggunakan autentikasi email dan kata sandi melalui **Supabase Auth** (`/login`). Login pihak ketiga (seperti Google Login) **belum diaktifkan** pada implementasi saat ini.
+Aplikasi SAFAR menggunakan autentikasi email/kata sandi dan **Google OAuth** melalui **Supabase Auth** (`/login`). Login Google tidak diwajibkan dan tidak meminta NIK. Role tetap dibaca dari `public.profiles`, bukan dari metadata Google.
 
 > [!IMPORTANT]
-> Pendaftaran akun baru melalui halaman publik `/register` **selalu** menghasilkan role `jamaah`. Akun `platform_admin` dan `travel` tidak dapat dibuat melalui registrasi publik dan harus disediakan oleh administrator sistem melalui provisioning yang sah.
+> Pendaftaran akun baru melalui halaman publik `/register` **selalu** menghasilkan role `jamaah`. Akun `platform_admin`, `travel`, dan `kemenhaj_verifier` tidak dapat dibuat melalui registrasi publik dan harus disediakan melalui provisioning yang sah.
 
 ### 1. Login Admin Platform (`platform_admin`)
 1. Buka halaman `/login`.
@@ -120,10 +124,15 @@ Aplikasi SAFAR menggunakan autentikasi email dan kata sandi melalui **Supabase A
 3. Setelah `profiles.role === 'travel'` tervalidasi, sistem memuat data biro dari tabel `public.travels` (`owner_profile_id`) dan mengarahkan pengguna ke `/travel/dashboard`.
 4. Fitur yang tersedia: Profil & Verifikasi Travel (`/travel/profil-verifikasi`), Paket Perjalanan, Jadwal Keberangkatan, Data Jamaah, Verifikasi Dokumen, Semua Transaksi, Verifikasi Transfer, dan Catat Bayar Cash.
 
-### 3. Login Jamaah (`jamaah`)
+### 3. Login Verifikator Kemenhaj/Kemenag (`kemenhaj_verifier`)
+1. Buka halaman `/login` dan masuk dengan akun verifikator yang diprovision.
+2. Setelah `profiles.role === 'kemenhaj_verifier'` tervalidasi, pengguna diarahkan ke `/verifier/dashboard`.
+3. Fitur: antrean izin PPIU/PIHK, detail dan riwayat legalitas Travel, keputusan approve/reject izin, serta penangguhan Travel. Verifikator tidak menerima data jamaah, order, dokumen jamaah, atau pembayaran.
+
+### 4. Login Jamaah (`jamaah`)
 1. Daftar akun baru di `/register` (otomatis ber-role `jamaah`) atau masuk dengan akun `jamaah` yang sudah terdaftar di `/login`.
-2. Sistem memverifikasi `profiles.role === 'jamaah'`. Jika data diri atau paket belum dilengkapi, sistem mengarahkan ke `/jamaah/lengkapi-data`; jika sudah lengkap, diarahkan ke `/jamaah/dashboard`.
-3. Fitur yang tersedia: Pemilihan paket terpublikasi, Profil Pribadi, Dokumen Persyaratan, Rincian Tagihan & Ajukan Transfer Bank (penuh/cicilan), serta Jadwal Agenda Ibadah.
+2. Sistem memverifikasi `profiles.role === 'jamaah'` lalu mengarahkan ke `/jamaah/marketplace`. NIK, paspor, dan alamat baru diminta saat membuat booking request.
+3. Fitur yang tersedia: pencarian Travel terverifikasi dan paket, booking request, Profil Pribadi, Dokumen Persyaratan, Rincian Tagihan & Ajukan Transfer Bank, serta Jadwal Agenda Ibadah.
 
 ---
 
@@ -168,25 +177,27 @@ Prototype-manajemen-haji-umroh/
 │   ├── predictor.py
 │   ├── run_pipeline.py
 │   └── train.py
-├── public/                         # Aset statis publik
-├── mobile/                         # Aplikasi Android Flutter
+├── public/                         # Aset statis publik (termasuk downloads/safar-android.apk)
+├── mobile/                         # Aplikasi Android Flutter (role jamaah, travel, platform_admin)
 ├── src/
-│   ├── components/                 # Layout, Navbar, Sidebar, ProtectedRoute, Modal, NotificationBell, Badges
-│   ├── hooks/                      # useAuth.jsx (autentikasi 3 role & konteks Travel)
+│   ├── components/                 # Layout, Navbar, Sidebar, ProtectedRoute, Modal, NotificationBell, Badges, assistant/
+│   ├── hooks/                      # useAuth.jsx (autentikasi 4 role & konteks Travel)
 │   ├── pages/
 │   │   ├── admin/                  # Halaman operasional Portal Travel (/travel/*)
 │   │   ├── jamaah/                 # Halaman Portal Jamaah (/jamaah/*)
 │   │   ├── platform/               # Dashboard, TravelList, TravelDetail, PlatformPreviewShell
+│   │   ├── verifier/               # Portal Verifikator Kemenhaj/Kemenag (/verifier/*)
 │   │   ├── Login.jsx
 │   │   └── Register.jsx
 │   ├── preview/                    # platformPreviewMock.js (dev-only)
 │   ├── services/                   # travelService, platformService, packageService, jamaahService,
 │   │                               # documentService, paymentService, installmentService,
-│   │                               # scheduleService, notificationService, mlService, supabase
+│   │                               # scheduleService, notificationService, mlService, assistantService
 │   ├── App.jsx
 │   └── main.jsx
 ├── supabase/
-│   ├── migrations/                 # Skrip migrasi SQL (termasuk 4 file fondasi SAFAR 20261205*)
+│   ├── functions/safar-assistant/  # Edge Function SAFAR AI (read-only, JWT + RPC context)
+│   ├── migrations/                 # Skrip migrasi SQL (fondasi 20261205* s.d. assistant_context)
 │   └── staging_foundation.sql
 ├── tests/                          # Suite unit & integration test JavaScript (node --test)
 ├── .env.example
@@ -198,9 +209,57 @@ Prototype-manajemen-haji-umroh/
 
 ---
 
+## Aplikasi Android (APK)
+
+APK release SAFAR Mobile dapat diunduh langsung dari web:
+
+- **Unduhan**: [`/downloads/safar-android.apk`](/downloads/safar-android.apk) (tautan yang sama tampil di halaman `/login`).
+- **Ukuran**: 53.960.412 byte (± 51,5 MB).
+- **Versi**: `1.0.0+1` (lihat `mobile/pubspec.yaml`).
+- **SHA-256**: `3c554fb6d555f3444754fcfb810c6f3808df02ae945fd3d9eb518c9bd15a4559`.
+- **Konfigurasi**: dibangun dengan `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` dari proyek Supabase SAFAR aktif (hanya memuat anon/publishable key, bukan service role atau API key provider AI).
+- **Signing**: memakai debug keystore Flutter untuk kebutuhan prototipe, sehingga **belum** layak dipublikasikan di Google Play.
+
+### Cara memasang
+1. Unduh APK dari tautan di atas (atau dari tautan "Unduh aplikasi Android" pada halaman login).
+2. Buka file `safar-android.apk`; izinkan "Instal dari sumber tidak dikenal" bila diminta.
+3. Login memakai akun SAFAR yang sama seperti versi web (email/kata sandi).
+
+### Cakupan role mobile
+- `jamaah`: marketplace travel-first, booking request, dokumen, tagihan/pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
+- `travel`: data jamaah, paket, dokumen, pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
+- `platform_admin`: monitoring Travel, pengguna, agregat, notifikasi, dan **SAFAR AI**.
+- `kemenhaj_verifier`: **tidak didukung** di mobile — portal verifikator hanya tersedia di web.
+
+### Membangun ulang APK
+```powershell
+cd mobile
+flutter build apk --release `
+  --dart-define=SUPABASE_URL=https://<project-ref>.supabase.co `
+  --dart-define=SUPABASE_ANON_KEY=<anon-or-publishable-key>
+```
+Salin hasil `mobile/build/app/outputs/flutter-apk/app-release.apk` ke `public/downloads/safar-android.apk` agar tautan web ikut memperbarui APK. Panduan lengkap ada di [`mobile/README.md`](./mobile/README.md).
+
+---
+
 ## Machine Learning dan AI
 
-Proyek ini memiliki modul **Machine Learning** (berbeda dengan AI API generatif eksternal; **tidak ada integrasi AI API generatif eksternal** di repository ini) pada direktori `ml/`:
+### SAFAR AI (asisten read-only)
+
+SAFAR AI sudah terintegrasi pada web dan aplikasi Android untuk role **Jamaah**, **Travel**, dan **Platform Admin**:
+
+- Web: panel mengambang **SAFAR AI** pada Layout portal (`src/components/assistant/AssistantPanel.jsx`).
+- Android: tab **SAFAR AI** pada navigasi role (`mobile/lib/pages/assistant_page.dart`).
+- Klien hanya mengirim teks pertanyaan ke Edge Function `supabase/functions/safar-assistant`.
+- Function memvalidasi JWT, membaca role dari `public.profiles`, lalu memanggil RPC `public.get_assistant_context()` yang mengembalikan ringkasan minimum sesuai role/tenant tanpa PII.
+- API key provider **tidak pernah** berada di bundle web atau APK. Bila secret provider belum diatur, function memakai panduan lokal deterministik agar fitur tetap aman dan dapat dipakai.
+- Assistant tidak dapat mengubah data, memverifikasi pembayaran/dokumen, menyetujui izin, atau mengubah role. Riwayat percakapan tidak disimpan.
+
+Dokumentasi arsitektur, batas privasi, dan konfigurasi secret ada di [`docs/LAPORAN-RENCANA-AI-ASSISTANT-GOOGLE-LOGIN.md`](./docs/LAPORAN-RENCANA-AI-ASSISTANT-GOOGLE-LOGIN.md).
+
+### Pipeline Machine Learning
+
+Proyek ini juga memiliki modul **Machine Learning** pada direktori `ml/` untuk prediksi risiko keterlambatan cicilan (bukan chatbot):
 
 - **Fungsi**: Pipeline Python *decision-support* berbasis **Logistic Regression** untuk memprediksi risiko keterlambatan pembayaran termin cicilan (`LOW`, `MEDIUM`, `HIGH`). Hasil prediksi hanya menjadi alat bantu pengawasan dan tidak pernah mengubah status pembayaran secara otomatis.
 - **Privasi**: Seluruh PII (`nik`, nama, paspor, telepon, alamat) dibuang oleh `ml/dataset_pipeline.py`.
@@ -234,12 +293,15 @@ Proyek ini memiliki modul **Machine Learning** (berbeda dengan AI API generatif 
 | Komponen / Tahap | Sudah Diimplementasikan | Sudah Diuji (Lokal) | Belum Diuji Secara Live | Masih dalam Pengembangan |
 | :--- | :---: | :---: | :---: | :--- |
 | **4 Migration SQL SAFAR Multi-Tenant (`20261205*`)** | ✅ | Statis (via test) | ⏳ Belum diterapkan & diuji di Supabase live | Eksekusi pada database staging/produksi |
-| **Autentikasi & Guard 3 Role (`platform_admin`, `travel`, `jamaah`)** | ✅ | Build & static test | ⏳ Belum diuji login live 3 role | — |
+| **Autentikasi & Guard 4 Role (`platform_admin`, `travel`, `jamaah`, `kemenhaj_verifier`)** | ✅ | Build & static/unit test | ✅ Login live web (termasuk verifikator) | - |
 | **Portal Mitra Travel (`/travel/*` + `/travel/profil-verifikasi`)** | ✅ | ✅ Unit test & build | ⏳ Belum diuji E2E live & Storage | — |
 | **Portal Admin Platform (Dashboard, Daftar & Verifikasi Travel)** | ✅ | ✅ Unit test & build | ⏳ Belum diuji E2E live | UI `/platform/paket` & `/platform/pengguna` (masih placeholder) |
 | **Preview Mode Admin Platform (`/platform-preview`)** | ✅ (Dev only) | ✅ Unit test & verifikasi stripping build | — | — |
 | **Halaman Publik Direktori Travel & Katalog Paket (`anon`)** | Backend RPC & service siap | ✅ Export service | ⏳ Belum diuji live | Halaman UI publik SAFAR |
-| **Unit Test & Build Frontend (`npm test` & `npm run build`)** | ✅ | ✅ `185/185` test lulus (`49` suite) | — | — |
+| **Unit Test & Build Frontend (`npm test` & `npm run build`)** | ✅ | ✅ `369/369` test lulus | - | - |
+| **Portal Verifikator Kemenhaj/Kemenag (`/verifier/*`)** | ✅ | ✅ Unit test & build | ✅ Antrean, approve/reject izin, signed URL dokumen (web live) | - |
+| **SAFAR AI read-only (Web + Android)** | ✅ | ✅ Unit test web & Flutter, `flutter analyze` | ✅ Edge Function `safar-assistant` terdeploy | Provider AI eksternal aktif setelah secret diatur |
+| **Aplikasi Android (APK release)** | ✅ | ✅ `flutter analyze` & `flutter test` | ✅ APK release tersedia di `/downloads/safar-android.apk` | Signing produksi untuk Google Play |
 
 ---
 

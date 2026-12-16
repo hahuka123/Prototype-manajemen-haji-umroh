@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { getProfileRecoveryState } from '../hooks/authProfileResolver';
-import { Lock, Mail, ShieldCheck, UserCheck, AlertCircle, Loader2, RefreshCw, LogOut } from 'lucide-react';
+import { Lock, Mail, ShieldCheck, UserCheck, AlertCircle, Loader2, RefreshCw, LogOut, Download } from 'lucide-react';
 
 function GoogleIcon() {
   return (
@@ -379,6 +379,35 @@ export default function Login() {
           <Link to="/register" style={{ color: 'var(--primary-600)', fontWeight: 600, textDecoration: 'none' }}>
             Daftar sekarang
           </Link>
+        </div>
+
+        <div style={{
+          marginTop: '18px',
+          paddingTop: '16px',
+          borderTop: '1px dashed var(--border-color)',
+          textAlign: 'center'
+        }}>
+          <a
+            href="/downloads/safar-android.apk"
+            download="safar-android.apk"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              color: 'var(--primary-700)',
+              fontWeight: 700,
+              fontSize: '0.86rem',
+              textDecoration: 'none'
+            }}
+          >
+            <Download size={17} />
+            Unduh aplikasi Android (APK)
+          </a>
+          <p style={{ margin: '6px 0 0', fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+            SAFAR Mobile untuk Jamaah, Travel, dan Platform Admin. Gunakan akun SAFAR
+            yang sama dengan versi web.
+          </p>
         </div>
 
         {/* Demo Fast Login Switcher (Hanya jika mode demo diizinkan secara eksplisit) */}

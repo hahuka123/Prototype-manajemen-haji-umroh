@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/validation/input_validation.dart';
+import 'assistant_repository.dart';
 
 const documentLabels = <String, String>{
   'ktp': 'KTP',
@@ -17,6 +18,10 @@ class SafarRepository {
   SafarRepository(this._client);
 
   final SupabaseClient _client;
+
+  Future<AssistantReply> askAssistant(String message) {
+    return AssistantRepository(_client).ask(message);
+  }
 
   Future<Map<String, dynamic>?> jamaahForProfile(String profileId) async {
     final row = await _client

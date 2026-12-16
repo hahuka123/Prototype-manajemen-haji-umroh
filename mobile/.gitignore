@@ -44,5 +44,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Kotlin/Gradle local caches
+/android/.kotlin/
+/android/.gradle/
+
 # Widget Preview related
 .widget_preview/

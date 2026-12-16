@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Navbar from './Navbar';
+import AssistantPanel from './assistant/AssistantPanel';
 import { useAuth } from '../hooks/useAuth';
 
 export default function Layout() {
-  const { role } = useAuth();
+  const { role, isConfigured, isDemo } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -52,6 +53,7 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      <AssistantPanel role={role} enabled={isConfigured && !isDemo} />
     </div>
   );
 }

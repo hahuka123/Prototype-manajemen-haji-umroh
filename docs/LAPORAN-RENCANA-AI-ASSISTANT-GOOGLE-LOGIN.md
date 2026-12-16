@@ -2,7 +2,10 @@
 
 **Tanggal audit:** 8 Desember 2026  
 **Jenis audit:** Read-only terhadap repository lokal  
-**Status:** Rencana; kedua fitur belum dinyatakan diterapkan.
+**Status:** Sebagian sudah diterapkan per 16 Desember 2026. SAFAR AI (web + Android) dan Google Login web sudah aktif; rincian implementasi ada pada bagian **6. Status implementasi**. Bagian audit di bawah dipertahankan sebagai catatan historis kondisi 8 Desember 2026.
+
+> [!NOTE]
+> Isi audit pada bagian 1–5 menggambarkan kondisi repository pada 8 Desember 2026, sebelum SAFAR AI dan Google Login diimplementasikan. Gunakan bagian 6 sebagai status terkini.
 
 ## Ringkasan
 
@@ -233,7 +236,7 @@ Tidak ada konfigurasi berikut yang dilakukan dalam audit.
 
 Kondisi kode menunjukkan fondasi autentikasi berbasis Supabase dan role `profiles` yang dapat dipertahankan, tetapi Google OAuth belum tersedia dan callback platform belum dikonfigurasi dalam repository. AI Assistant juga belum ada; pipeline ML yang sudah ditemukan memiliki tujuan berbeda. Langkah aman berikutnya adalah verifikasi staging atas Auth trigger/profil/RLS, menyepakati account linking dan redirect, serta menyelesaikan threat model dan kebijakan data AI. Implementasi baru sebaiknya dilakukan bertahap setelah prasyarat tersebut disetujui.
 
-**Audit ini hanya membaca repository dan membuat rencana. Tidak ada fitur yang diklaim berhasil diterapkan.**
+**Audit ini membaca repository pada 8 Desember 2026 dan membuat rencana. Implementasi SAFAR AI dan Google Login web yang menyusul didokumentasikan pada bagian 6.**
 
 ## Keputusan Desain Final: SAFAR AI
 
@@ -290,6 +293,22 @@ SAFAR AI tidak boleh:
 - Riwayat percakapan belum disimpan pada MVP.
 - Pengujian harus mencakup isolasi tenant dan upaya prompt injection.
 
-### 6. Status
+### 6. Status implementasi
 
-Keputusan desain telah ditetapkan. Implementasi belum dimulai dan tetap menunggu validasi prasyarat keamanan serta persetujuan tahap implementasi.
+Implementasi MVP SAFAR AI sudah diterapkan pada 16 Desember 2026:
+
+- **Web**: service `src/services/assistantService.js` + panel `src/components/assistant/AssistantPanel.jsx`, aktif untuk role `jamaah`, `travel`, dan `platform_admin`.
+- **Android**: `mobile/lib/data/repositories/assistant_repository.dart` + halaman `mobile/lib/pages/assistant_page.dart`, memakai Edge Function yang sama melalui sesi Supabase pengguna. Role `kemenhaj_verifier` sengaja tidak didukung di mobile dan mendapat pesan bahwa portal verifikator hanya tersedia di web.
+- **Edge Function**: `supabase/functions/safar-assistant/index.ts` — validasi JWT, pengecekan role, batas input 1.000 karakter, rate limit 10 permintaan/menit per pengguna, timeout provider 20 detik, dan tanpa akses `service_role`.
+- **Database**: migration `supabase/migrations/20261216100000_assistant_context.sql` menambahkan RPC `public.get_assistant_context()` yang hanya dapat dipanggil `authenticated`. RPC mengembalikan agregat/ringkasan role-scoped tanpa nama, NIK, paspor, telepon, alamat, email, path dokumen, bukti transfer, atau nomor rekening.
+- **Mode provider**: bila secret `AI_API_KEY`/`OPENAI_API_KEY` tersedia, function memakai provider OpenAI-compatible (`AI_BASE_URL`, `AI_MODEL`). Tanpa secret, function memakai FAQ/panduan lokal deterministik dengan `mode: "rules"`.
+- **Konfigurasi secret** (server-side, jangan commit):
+  ```powershell
+  .\node_modules\.bin\supabase.cmd secrets set AI_API_KEY=<provider-key> AI_BASE_URL=https://api.openai.com/v1 AI_MODEL=gpt-4o-mini
+  ```
+- **Deploy function**:
+  ```powershell
+  .\node_modules\.bin\supabase.cmd functions deploy safar-assistant --use-api --yes
+  ```
+
+Verifikator Kemenhaj/Kemenag tetap di luar cakupan SAFAR AI pada MVP; RPC memiliki cabang konteks legal verifikator untuk pengembangan berikutnya, tetapi Edge Function menolak role tersebut sampai kebijakan privasi dan UX-nya disetujui.

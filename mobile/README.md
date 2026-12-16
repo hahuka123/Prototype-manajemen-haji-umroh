@@ -27,6 +27,31 @@ flutter build apk --release `
 APK membutuhkan konfigurasi public Supabase saat build. Nilai anon/publishable
 key bukan secret, tetapi otorisasi tetap bergantung pada Auth dan RLS server.
 
+## SAFAR AI di Android
+
+Tab **SAFAR AI** tersedia untuk role `jamaah`, `travel`, dan `platform_admin`.
+Aplikasi hanya mengirim pertanyaan ke Edge Function `safar-assistant` memakai
+sesi Supabase pengguna. API key provider AI tidak disimpan di aplikasi.
+
+Role `kemenhaj_verifier` belum didukung di Android dan akan menerima pesan bahwa
+portal verifikator hanya tersedia melalui aplikasi web SAFAR.
+
+## Unduhan APK
+
+APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
+"Unduh aplikasi Android" di halaman login). APK ini dibangun dengan
+`--dart-define` proyek Supabase aktif dan menggunakan signing debug untuk
+kebutuhan prototipe; bukan untuk publikasi Google Play.
+
+- Build terakhir: 16 Desember 2026, `1.0.0+1`
+- Ukuran: 53.960.412 byte (± 51,5 MB)
+- SHA-256: `3c554fb6d555f3444754fcfb810c6f3808df02ae945fd3d9eb518c9bd15a4559`
+- Isi: SAFAR AI untuk `jamaah`, `travel`, dan `platform_admin`
+
+Setelah `flutter build apk --release` selesai, salin
+`build/app/outputs/flutter-apk/app-release.apk` ke
+`../public/downloads/safar-android.apk` agar tautan web menyajikan build terbaru.
+
 ## Struktur
 
 - `lib/core/config`: konfigurasi runtime Supabase
@@ -47,7 +72,8 @@ aplikasi dipakai. Bila Remote belum memiliki tabel/view/RPC/bucket atau RLS
 yang diperlukan, fitur akan menampilkan error dari Supabase; aplikasi tidak
 menonaktifkan RLS atau mengubah database.
 
-Login hanya memakai email/kata sandi. Google OAuth tidak dikonfigurasi.
+Aplikasi Android saat ini hanya memakai login email/kata sandi. Google OAuth
+tersedia di web dan belum diimplementasikan pada Flutter.
 
 ## Pengujian
 
