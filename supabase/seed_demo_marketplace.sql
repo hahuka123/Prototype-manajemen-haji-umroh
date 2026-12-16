@@ -73,7 +73,7 @@ BEGIN
         'Travel demo SAFAR untuk paket umrah dan haji khusus. Melayani keberangkatan dari Jakarta dengan pembimbing ibadah bersertifikat.',
         'Jl. Gatot Subroto No. 88, Jakarta Selatan',
         '081234567001',
-        'halo@safartravel.demo',
+        'halo@safartravel.id',
         'verified',
         NOW()
     )
@@ -101,13 +101,13 @@ BEGIN
         'b1111111-1111-4111-8111-111111111111', v_travel_id,
         'PPIU', 'PPIU-2026-00123',
         CURRENT_DATE - INTERVAL '1 year', CURRENT_DATE + INTERVAL '2 years',
-        'demo/licenses/ppiu-safar.pdf', 'verified', NOW(), NOW()
+        v_travel_id::TEXT || '/licenses/ppiu-safar.pdf', 'verified', NOW(), NOW()
     ),
     (
         'b2222222-2222-4222-8222-222222222222', v_travel_id,
         'PIHK', 'PIHK-2026-00456',
         CURRENT_DATE - INTERVAL '1 year', CURRENT_DATE + INTERVAL '2 years',
-        'demo/licenses/pihk-safar.pdf', 'verified', NOW(), NOW()
+        v_travel_id::TEXT || '/licenses/pihk-safar.pdf', 'verified', NOW(), NOW()
     )
     ON CONFLICT (id) DO UPDATE SET
         travel_id = EXCLUDED.travel_id,

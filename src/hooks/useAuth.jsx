@@ -353,7 +353,9 @@ export function AuthProvider({ children }) {
         ? 'platform@safar.id'
         : normalizedRole === 'travel'
           ? 'travel@safar.id'
-          : 'jamaah@gmail.com',
+          : normalizedRole === 'kemenhaj_verifier'
+            ? 'verifikator@safar.id'
+            : 'jamaah@gmail.com',
       user_metadata: { role: normalizedRole }
     };
 
@@ -363,8 +365,11 @@ export function AuthProvider({ children }) {
         ? 'Platform Admin SAFAR'
         : normalizedRole === 'travel'
           ? 'Ustadz Ahmad Rasyid (Admin Travel)'
-          : 'H. Muhammad Fauzan',
+          : normalizedRole === 'kemenhaj_verifier'
+            ? 'Verifikator Kemenag (Demo)'
+            : 'H. Muhammad Fauzan',
       role: normalizedRole,
+      institution_name: normalizedRole === 'kemenhaj_verifier' ? 'Kemenag RI (Demo)' : null,
       phone: normalizedRole === 'jamaah' ? '081234567890' : '08119876543'
     };
 
@@ -392,7 +397,7 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // Role resmi HANYA diambil dari profile.role yang sah ('platform_admin', 'travel', atau 'jamaah')
+  // Role resmi HANYA diambil dari profile.role yang sah
   const validRole = VALID_ROLES.includes(profile?.role) ? profile.role : null;
 
   const value = {
@@ -404,6 +409,7 @@ export function AuthProvider({ children }) {
     isPlatformAdmin: validRole === 'platform_admin',
     isTravel: validRole === 'travel',
     isJamaah: validRole === 'jamaah',
+    isVerifier: validRole === 'kemenhaj_verifier',
     loading,
     profileError,
     profileStatus,

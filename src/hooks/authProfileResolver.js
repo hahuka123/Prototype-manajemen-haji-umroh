@@ -1,4 +1,4 @@
-export const VALID_ROLES = ['platform_admin', 'travel', 'jamaah'];
+export const VALID_ROLES = ['platform_admin', 'travel', 'jamaah', 'kemenhaj_verifier'];
 
 export const PROFILE_STATUS = {
   IDLE: 'idle',
@@ -99,7 +99,7 @@ export async function resolveAuthProfile(client, userId) {
       const role = data.role || 'kosong';
       return {
         ...emptyResult,
-        error: new Error(`Role akun "${role}" tidak dikenali oleh sistem SAFAR. Hanya role "platform_admin", "travel", dan "jamaah" yang diizinkan.`),
+        error: new Error(`Role akun "${role}" tidak dikenali oleh sistem SAFAR. Hanya role "platform_admin", "travel", "jamaah", dan "kemenhaj_verifier" yang diizinkan.`),
         status: PROFILE_STATUS.INVALID_ROLE
       };
     }

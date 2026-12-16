@@ -25,7 +25,7 @@ const STATUS_META = {
     icon: Building2
   },
   pending: {
-    label: 'Menunggu Verifikasi Platform Admin',
+    label: 'Menunggu Verifikasi Kemenhaj/Kemenag',
     bg: '#fef3c7',
     color: '#92400e',
     border: '#fcd34d',
@@ -54,6 +54,21 @@ const STATUS_META = {
   }
 };
 
+const LICENSE_STATUS_META = {
+  pending: { label: 'Menunggu Verifikasi', bg: '#fef3c7', color: '#92400e', border: '#fcd34d' },
+  verified: { label: 'Terverifikasi', bg: '#ecfdf5', color: '#065f46', border: '#6ee7b7' },
+  rejected: { label: 'Ditolak', bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' },
+  expired: { label: 'Kedaluwarsa', bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' },
+  suspended: { label: 'Ditangguhkan', bg: '#fef2f2', color: '#991b1b', border: '#fca5a5' }
+};
+
+function formatLicenseDate(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export default function TravelProfilVerifikasi() {
   const { user, isDemo, refreshProfile } = useAuth();
 
@@ -68,6 +83,20 @@ export default function TravelProfilVerifikasi() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [legalSignedUrl, setLegalSignedUrl] = useState(null);
+
+  const [licenses, setLicenses] = useState([]);
+  const [licenseForm, setLicenseForm] = useState({
+    licenseType: 'PPIU',
+    licenseNumber: '',
+    issuedAt: '',
+    expiresAt: '',
+    file: null
+  });
+  const [licenseFileKey, setLicenseFileKey] = useState(0);
+  const [uploadingLicense, setUploadingLicense] = useState(false);
+  const [deletingLicenseId, setDeletingLicenseId] = useState('');
+  const [licenseError, setLicenseError] = useState('');
+  const [licenseSuccess, setLicenseSuccess] = useState('');
 
   const [formData, setFormData] = useState({
     name: '',
@@ -126,25 +155,37 @@ export default function TravelProfilVerifikasi() {
           logo_path: null,
           legal_doc_path: null
         });
+        setLicenses([
+          {
+            id: 'demo-ppiu',
+            license_type: 'PPIU',
+            license_number: 'PPIU-DEMO-2026',
+            issued_at: '2025-01-01',
+            expires_at: '2028-01-01',
+            status: 'verified',
+            rejection_reason: null
+          },
+          {
+            id: 'demo-pihk',
+            license_type: 'PIHK',
+            license_number: 'PIHK-DEMO-2026',
+            issued_at: '2025-01-01',
+            expires_at: '2028-01-01',
+            status: 'verified',
+            rejection_reason: null
+          }
+        ]);
         return;
-      }
-
-      if (loadError) {
-        return (
-          <div className="card" role="alert" style={{ maxWidth: '680px', margin: '0 auto', padding: '28px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', color: '#b91c1c' }}>
-              <AlertCircle size={20} />
-              <span>{loadError}</span>
-            </div>
-            <button type="button" className="btn btn-secondary" onClick={loadTravel} disabled={loading}>
-              <RefreshCw size={16} /> Coba lagi
-            </button>
-          </div>
-        );
       }
 
       const data = await travelService.getMyTravel();
       await syncFormFromTravel(data);
+      if (data) {
+        const licenseRows = await travelService.getMyLicenses();
+        setLicenses(licenseRows);
+      } else {
+        setLicenses([]);
+      }
     } catch (err) {
       setLoadError(err.message || 'Gagal memuat profil Travel.');
     } finally {
@@ -254,11 +295,79 @@ export default function TravelProfilVerifikasi() {
       const updated = await travelService.submitForVerification();
       await syncFormFromTravel(updated);
       await refreshProfile();
-      setSuccessMsg('Pengajuan verifikasi berhasil dikirim ke Platform Admin.');
+      setSuccessMsg('Pengajuan verifikasi berhasil dikirim untuk ditinjau Kemenhaj/Kemenag.');
     } catch (err) {
       setErrorMsg(err.message || 'Gagal mengajukan verifikasi.');
     } finally {
       setSubmittingVerify(false);
+    }
+  }
+
+  async function handleSubmitLicense(e) {
+    e.preventDefault();
+    setLicenseError('');
+    setLicenseSuccess('');
+
+    if (isDemo) {
+      setLicenseError('Mode Demo tidak mengirim pengajuan izin.');
+      return;
+    }
+    if (!travel?.id) {
+      setLicenseError('Simpan profil Travel terlebih dahulu sebelum mengajukan izin.');
+      return;
+    }
+    if (!licenseForm.file) {
+      setLicenseError('Dokumen izin wajib dipilih.');
+      return;
+    }
+
+    try {
+      setUploadingLicense(true);
+      const created = await travelService.submitLicense({
+        licenseType: licenseForm.licenseType,
+        licenseNumber: licenseForm.licenseNumber,
+        issuedAt: licenseForm.issuedAt || null,
+        expiresAt: licenseForm.expiresAt,
+        file: licenseForm.file
+      });
+      setLicenses(prev => [created, ...prev]);
+      setLicenseForm({
+        licenseType: 'PPIU',
+        licenseNumber: '',
+        issuedAt: '',
+        expiresAt: '',
+        file: null
+      });
+      setLicenseFileKey(prev => prev + 1);
+      setLicenseSuccess(`Pengajuan izin ${created.license_type} berhasil dikirim ke verifikator Kemenhaj/Kemenag.`);
+    } catch (err) {
+      setLicenseError(err.message || 'Gagal mengajukan izin.');
+    } finally {
+      setUploadingLicense(false);
+    }
+  }
+
+  async function handleDeleteLicense(license) {
+    setLicenseError('');
+    setLicenseSuccess('');
+
+    if (isDemo) {
+      setLicenseError('Mode Demo tidak menghapus pengajuan izin.');
+      return;
+    }
+    if (!window.confirm(`Hapus pengajuan izin ${license.license_type} ${license.license_number}?`)) {
+      return;
+    }
+
+    try {
+      setDeletingLicenseId(license.id);
+      await travelService.deleteLicense(license.id);
+      setLicenses(prev => prev.filter(item => item.id !== license.id));
+      setLicenseSuccess('Pengajuan izin dihapus.');
+    } catch (err) {
+      setLicenseError(err.message || 'Gagal menghapus pengajuan izin.');
+    } finally {
+      setDeletingLicenseId('');
     }
   }
 
@@ -287,7 +396,7 @@ export default function TravelProfilVerifikasi() {
               <span>Profil & Verifikasi Travel</span>
             </h1>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-              Kelola informasi biro perjalanan, unggah logo serta dokumen legalitas (PPIU/PIHK), dan ajukan verifikasi ke Platform Admin SAFAR.
+              Kelola informasi biro perjalanan, unggah izin PPIU/PIHK, dan ajukan verifikasi ke Kemenhaj/Kemenag melalui SAFAR.
             </p>
           </div>
 
@@ -332,7 +441,7 @@ export default function TravelProfilVerifikasi() {
             color: '#991b1b',
             fontSize: '0.88rem'
           }}>
-            <strong>Alasan Penolakan dari Platform Admin:</strong>
+            <strong>Alasan Penolakan dari Verifikator Kemenhaj/Kemenag:</strong>
             <p style={{ marginTop: '4px', lineHeight: 1.5 }}>{travel.rejection_reason}</p>
           </div>
         )}
@@ -347,7 +456,7 @@ export default function TravelProfilVerifikasi() {
             color: '#991b1b',
             fontSize: '0.88rem'
           }}>
-            Akun Travel Anda sedang dalam status <strong>Suspended</strong>. Hubungi Platform Admin SAFAR untuk informasi pemulihan.
+            Akun Travel Anda sedang dalam status <strong>Suspended</strong>. Hubungi verifikator Kemenhaj/Kemenag melalui Platform Admin SAFAR untuk informasi pemulihan.
           </div>
         )}
       </div>
@@ -549,7 +658,7 @@ export default function TravelProfilVerifikasi() {
         <div className="card" style={{ padding: '24px' }}>
           <h3 style={{ fontSize: '1rem', marginBottom: '8px' }}>Dokumen Legalitas (PPIU/PIHK)</h3>
           <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: '16px' }}>
-            Format JPG, PNG, atau PDF (maks. 5 MB). Disimpan privat dan hanya dapat ditinjau oleh Anda serta Platform Admin.
+            Format JPG, PNG, atau PDF (maks. 5 MB). Disimpan privat dan hanya dapat ditinjau oleh Anda serta verifikator Kemenhaj/Kemenag.
           </p>
 
           {travel?.legal_doc_path && (
@@ -594,6 +703,204 @@ export default function TravelProfilVerifikasi() {
             />
           </label>
         </div>
+      </div>
+
+      {/* Izin PPIU & PIHK */}
+      <div className="card" style={{ padding: '24px' }}>
+        <h3 style={{ fontSize: '1rem', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <ShieldCheck size={18} style={{ color: 'var(--role-accent)' }} />
+          <span>Izin PPIU & PIHK (Verifikasi Kemenhaj/Kemenag)</span>
+        </h3>
+        <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: '16px', lineHeight: 1.5 }}>
+          PPIU untuk paket umrah, PIHK untuk haji khusus. Izin yang diajukan akan ditinjau
+          oleh verifikator Kemenhaj/Kemenag sebelum Travel tampil di marketplace publik.
+        </p>
+
+        {licenseError && (
+          <div role="alert" style={{
+            padding: '12px 14px',
+            borderRadius: 'var(--radius-md)',
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#b91c1c',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '0.86rem',
+            marginBottom: '14px'
+          }}>
+            <AlertCircle size={17} />
+            <span>{licenseError}</span>
+          </div>
+        )}
+        {licenseSuccess && (
+          <div role="status" style={{
+            padding: '12px 14px',
+            borderRadius: 'var(--radius-md)',
+            background: '#ecfdf5',
+            border: '1px solid #a7f3d0',
+            color: '#065f46',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '0.86rem',
+            marginBottom: '14px'
+          }}>
+            <CheckCircle2 size={17} />
+            <span>{licenseSuccess}</span>
+          </div>
+        )}
+
+        {licenses.length === 0 ? (
+          <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: '16px' }}>
+            Belum ada izin yang diajukan.
+          </p>
+        ) : (
+          <div className="table-container" style={{ marginBottom: '18px' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Jenis</th>
+                  <th>Nomor Izin</th>
+                  <th>Masa Berlaku</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {licenses.map(license => {
+                  const meta = LICENSE_STATUS_META[license.status] || { label: license.status || '-', bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' };
+                  const canDelete = ['pending', 'rejected', 'expired'].includes(license.status);
+
+                  return (
+                    <tr key={license.id}>
+                      <td style={{ fontWeight: 650 }}>{license.license_type}</td>
+                      <td>{license.license_number}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div>{formatLicenseDate(license.issued_at)}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                          s.d. {formatLicenseDate(license.expires_at)}
+                        </div>
+                      </td>
+                      <td>
+                        <span style={{
+                          display: 'inline-block',
+                          padding: '4px 10px',
+                          borderRadius: '9999px',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          background: meta.bg,
+                          color: meta.color,
+                          border: `1px solid ${meta.border}`
+                        }}>
+                          {meta.label}
+                        </span>
+                        {license.rejection_reason && (
+                          <div style={{ fontSize: '0.76rem', color: '#b91c1c', marginTop: '5px', maxWidth: '240px' }}>
+                            {license.rejection_reason}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        {canDelete ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLicense(license)}
+                            disabled={deletingLicenseId === license.id}
+                            className="btn btn-secondary btn-sm"
+                            style={{ color: '#b91c1c', borderColor: '#fecaca' }}
+                          >
+                            <XCircle size={14} />
+                            <span>{deletingLicenseId === license.id ? 'Menghapus...' : 'Hapus'}</span>
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmitLicense}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: '14px' }}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="license-type">Jenis Izin *</label>
+              <select
+                id="license-type"
+                className="form-input"
+                value={licenseForm.licenseType}
+                onChange={event => setLicenseForm(prev => ({ ...prev, licenseType: event.target.value }))}
+              >
+                <option value="PPIU">PPIU (Umrah)</option>
+                <option value="PIHK">PIHK (Haji Khusus)</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="license-number">Nomor Izin *</label>
+              <input
+                id="license-number"
+                type="text"
+                required
+                className="form-input"
+                placeholder="Contoh: U.123 Tahun 2026"
+                value={licenseForm.licenseNumber}
+                onChange={event => setLicenseForm(prev => ({ ...prev, licenseNumber: event.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="license-issued">Tanggal Terbit</label>
+              <input
+                id="license-issued"
+                type="date"
+                className="form-input"
+                value={licenseForm.issuedAt}
+                onChange={event => setLicenseForm(prev => ({ ...prev, issuedAt: event.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="license-expires">Berlaku Sampai *</label>
+              <input
+                id="license-expires"
+                type="date"
+                required
+                className="form-input"
+                value={licenseForm.expiresAt}
+                onChange={event => setLicenseForm(prev => ({ ...prev, expiresAt: event.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="license-file">Dokumen Izin (JPG, PNG, atau PDF, maks. 5 MB) *</label>
+            <input
+              key={licenseFileKey}
+              id="license-file"
+              type="file"
+              required
+              accept="image/jpeg,image/png,application/pdf"
+              className="form-input"
+              onChange={event => setLicenseForm(prev => ({ ...prev, file: event.target.files?.[0] || null }))}
+            />
+            {licenseForm.file && (
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                Dipilih: {licenseForm.file.name}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={uploadingLicense || !travel?.id}
+          >
+            <Send size={16} />
+            <span>{uploadingLicense ? 'Mengirim...' : 'Ajukan Izin untuk Diverifikasi'}</span>
+          </button>
+        </form>
       </div>
     </div>
   );

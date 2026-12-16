@@ -22,12 +22,15 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
   const { role } = useAuth();
   const isPlatformAdmin = role === 'platform_admin';
   const isTravel = role === 'travel';
+  const isVerifier = role === 'kemenhaj_verifier';
 
   const subtitle = isPlatformAdmin
     ? 'Portal Platform Admin'
-    : isTravel
-      ? 'Portal Travel'
-      : 'Portal Jamaah';
+    : isVerifier
+      ? 'Portal Verifikator Kemenhaj/Kemenag'
+      : isTravel
+        ? 'Portal Travel'
+        : 'Portal Jamaah';
 
   return (
     <aside
@@ -93,6 +96,36 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
               <Users size={19} />
               <span>Akun Travel</span>
             </NavLink>
+          </>
+        ) : isVerifier ? (
+          <>
+            <div className="sidebar-section-title">Verifikasi Izin</div>
+            <NavLink
+              to="/verifier/dashboard"
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <LayoutDashboard size={19} />
+              <span>Dashboard Verifikator</span>
+            </NavLink>
+
+            <NavLink
+              to="/verifier/antrean"
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <FileCheck2 size={19} />
+              <span>Antrean Izin Travel</span>
+            </NavLink>
+
+            <div className="sidebar-section-title">Informasi</div>
+            <div style={{
+              padding: '10px 14px',
+              fontSize: '0.78rem',
+              lineHeight: 1.5,
+              color: 'rgba(255,255,255,0.6)'
+            }}>
+              Verifikator hanya melihat legalitas Travel. Data jamaah, order, dan pembayaran tidak
+              dapat diakses.
+            </div>
           </>
         ) : isTravel ? (
           <>

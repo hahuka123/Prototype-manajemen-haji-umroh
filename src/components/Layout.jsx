@@ -21,7 +21,13 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileMenuOpen]);
 
-  const portal = role === 'platform_admin' ? 'platform' : role === 'travel' ? 'travel' : 'jamaah';
+  const portal = role === 'platform_admin'
+    ? 'platform'
+    : role === 'kemenhaj_verifier'
+      ? 'verifier'
+      : role === 'travel'
+        ? 'travel'
+        : 'jamaah';
 
   return (
     <div className={`app-layout portal-shell portal-${portal}`}>

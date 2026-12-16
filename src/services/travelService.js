@@ -308,5 +308,118 @@ export const travelService = {
       throw new Error(`Gagal mengajukan verifikasi: ${error.message}`);
     }
     return data;
+  },
+
+  // Izin PPIU/PIHK milik Travel (tabel travel_licenses)
+  async getMyLicenses() {
+    const existing = await this.getMyTravel();
+    if (!existing) return [];
+
+    const { data, error } = await supabase
+      .from('travel_licenses')
+      .select('*')
+      .eq('travel_id', existing.id)
+      .order('submitted_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`Gagal memuat izin Travel: ${error.message}`);
+    }
+    return data || [];
+  },
+
+  async submitLicense({ licenseType, licenseNumber, issuedAt, expiresAt, file }) {
+    const type = String(licenseType || '').toUpperCase();
+    if (!['PPIU', 'PIHK'].includes(type)) {
+      throw new Error('Jenis izin harus PPIU atau PIHK.');
+    }
+
+    const cleanNumber = String(licenseNumber || '').trim();
+    if (!cleanNumber) {
+      throw new Error('Nomor izin wajib diisi.');
+    }
+
+    if (!expiresAt) {
+      throw new Error('Tanggal berlaku sampai wajib diisi.');
+    }
+    if (issuedAt && new Date(expiresAt) <= new Date(issuedAt)) {
+      throw new Error('Tanggal berlaku sampai harus setelah tanggal terbit.');
+    }
+
+    validateTravelFile(file, 'legal');
+
+    const existing = await this.getMyTravel();
+    if (!existing) {
+      throw new Error('Simpan profil Travel terlebih dahulu sebelum mengajukan izin.');
+    }
+
+    const ext = (file.name.split('.').pop() || 'pdf').toLowerCase();
+    const filePath = `${existing.id}/licenses/${type.toLowerCase()}_${Date.now()}.${ext}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(LEGAL_BUCKET)
+      .upload(filePath, file, {
+        cacheControl: '3600',
+        upsert: false,
+        contentType: file.type
+      });
+
+    if (uploadError) {
+      throw new Error(`Gagal mengunggah dokumen izin: ${uploadError.message}`);
+    }
+
+    const { data, error: dbError } = await supabase
+      .from('travel_licenses')
+      .insert([{
+        travel_id: existing.id,
+        license_type: type,
+        license_number: cleanNumber,
+        issued_at: issuedAt || null,
+        expires_at: expiresAt,
+        document_path: filePath,
+        status: 'pending'
+      }])
+      .select()
+      .single();
+
+    if (dbError) {
+      await supabase.storage.from(LEGAL_BUCKET).remove([filePath]).catch(() => {});
+      throw new Error(`Gagal menyimpan pengajuan izin: ${dbError.message}`);
+    }
+
+    return data;
+  },
+
+  async deleteLicense(licenseId) {
+    const cleanId = String(licenseId || '').trim();
+    if (!cleanId) {
+      throw new Error('ID izin tidak valid.');
+    }
+
+    const { data: row, error: findError } = await supabase
+      .from('travel_licenses')
+      .select('id, document_path, status')
+      .eq('id', cleanId)
+      .maybeSingle();
+
+    if (findError || !row) {
+      throw new Error('Pengajuan izin tidak ditemukan.');
+    }
+    if (!['pending', 'rejected', 'expired'].includes(row.status)) {
+      throw new Error('Izin yang sudah terverifikasi tidak dapat dihapus.');
+    }
+
+    const { error } = await supabase
+      .from('travel_licenses')
+      .delete()
+      .eq('id', cleanId);
+
+    if (error) {
+      throw new Error(`Gagal menghapus pengajuan izin: ${error.message}`);
+    }
+
+    if (row.document_path) {
+      await supabase.storage.from(LEGAL_BUCKET).remove([row.document_path]).catch(() => {});
+    }
+    return true;
   }
 };

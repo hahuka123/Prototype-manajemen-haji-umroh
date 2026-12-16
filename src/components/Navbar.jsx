@@ -12,18 +12,24 @@ export default function Navbar({ onMenuClick, mobileMenuOpen = false }) {
     ? 'Platform Admin'
     : role === 'travel'
       ? 'Admin Travel'
-      : role === 'jamaah'
-        ? 'Jamaah'
-        : 'Pengguna';
+      : role === 'kemenhaj_verifier'
+        ? 'Verifikator Kemenhaj/Kemenag'
+        : role === 'jamaah'
+          ? 'Jamaah'
+          : 'Pengguna';
   const subtitle = role === 'travel' && travelProfile?.name
     ? travelProfile.name
-    : 'Platform Manajemen Haji & Umrah SAFAR';
+    : role === 'kemenhaj_verifier' && profile?.institution_name
+      ? profile.institution_name
+      : 'Platform Manajemen Haji & Umrah SAFAR';
 
   const profilePath = role === 'travel'
     ? '/travel/profil-verifikasi'
     : role === 'platform_admin'
       ? '/platform/pengguna'
-      : '/jamaah/profil';
+      : role === 'kemenhaj_verifier'
+        ? '/verifier/dashboard'
+        : '/jamaah/profil';
 
   return (
     <header className="top-navbar">
@@ -68,7 +74,7 @@ export default function Navbar({ onMenuClick, mobileMenuOpen = false }) {
           style={{ textDecoration: 'none', color: 'inherit', cursor: 'pointer' }}
         >
           <div className="user-avatar">
-            {(role === 'platform_admin' || role === 'travel') ? <ShieldCheck size={18} /> : <User size={18} />}
+            {(role === 'platform_admin' || role === 'travel' || role === 'kemenhaj_verifier') ? <ShieldCheck size={18} /> : <User size={18} />}
           </div>
           <div className="user-details">
             <div className="user-name">{displayName}</div>

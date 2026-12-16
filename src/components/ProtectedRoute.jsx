@@ -45,7 +45,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   }
 
   // 3. Jika pengguna terotentikasi tetapi tidak memiliki profil di tabel profiles atau role tidak dikenal
-  const validRoles = ['platform_admin', 'travel', 'jamaah'];
+  const validRoles = ['platform_admin', 'travel', 'jamaah', 'kemenhaj_verifier'];
   if (!role || !validRoles.includes(role)) {
     return (
       <div style={{
@@ -122,6 +122,8 @@ export default function ProtectedRoute({ children, allowedRoles }) {
       return <Navigate to="/platform/dashboard" replace />;
     } else if (role === 'travel') {
       return <Navigate to="/travel/dashboard" replace />;
+    } else if (role === 'kemenhaj_verifier') {
+      return <Navigate to="/verifier/dashboard" replace />;
     } else if (role === 'jamaah') {
       return <Navigate to="/jamaah/dashboard" replace />;
     } else {

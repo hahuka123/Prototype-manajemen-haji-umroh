@@ -46,6 +46,11 @@ import JamaahMarketplace from './pages/jamaah/Marketplace';
 import JamaahTravelStorefront from './pages/jamaah/TravelStorefront';
 import JamaahPaketDetail from './pages/jamaah/PaketDetail';
 
+// Halaman Verifikator Kemenhaj/Kemenag
+import VerifierDashboard from './pages/verifier/Dashboard';
+import VerifierQueue from './pages/verifier/Queue';
+import VerifierTravelDetail from './pages/verifier/TravelDetail';
+
 // Komponen penentu redirect awal berdasarkan role.
 // Jamaah langsung diarahkan ke marketplace. Data NIK, paspor, dan alamat
 // baru diminta saat membuat pesanan, bukan saat login.
@@ -87,6 +92,10 @@ function RootRedirect() {
 
   if (role === 'travel') {
     return <Navigate to="/travel/dashboard" replace />;
+  }
+
+  if (role === 'kemenhaj_verifier') {
+    return <Navigate to="/verifier/dashboard" replace />;
   }
 
   if (role === 'jamaah') {
@@ -177,6 +186,21 @@ export default function App() {
             <Route path="paket" element={<AdminPaket />} />
             <Route path="jadwal" element={<AdminJadwal />} />
             <Route path="profil-verifikasi" element={<TravelProfilVerifikasi />} />
+          </Route>
+
+          {/* Verifikator Kemenhaj/Kemenag Routes */}
+          <Route
+            path="/verifier"
+            element={
+              <ProtectedRoute allowedRoles={['kemenhaj_verifier']}>
+                <Layout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="/verifier/dashboard" replace />} />
+            <Route path="dashboard" element={<VerifierDashboard />} />
+            <Route path="antrean" element={<VerifierQueue />} />
+            <Route path="travel/:id" element={<VerifierTravelDetail />} />
           </Route>
 
           {/* Jamaah Routes */}

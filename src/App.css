@@ -11,6 +11,22 @@
   --sidebar-active-end: #0f8175;
 }
 
+.portal-verifier {
+  --role-accent: #1e40af;
+  --sidebar-active-start: #1e3a8a;
+  --sidebar-active-end: #1d4ed8;
+}
+
+.portal-verifier .btn-primary {
+  background: var(--sidebar-active-start);
+  border-color: var(--sidebar-active-start);
+}
+
+.portal-verifier .btn-primary:hover {
+  background: var(--sidebar-active-end);
+  border-color: var(--sidebar-active-end);
+}
+
 .portal-travel .btn-primary {
   background: var(--sidebar-active-start);
   border-color: var(--sidebar-active-start);

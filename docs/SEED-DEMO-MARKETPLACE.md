@@ -9,8 +9,9 @@ Ada dua file seed, keduanya idempoten (aman dijalankan ulang):
 | :--- | :--- | :--- |
 | `supabase/seed_demo_marketplace.sql` | 1 travel terverifikasi, izin PPIU + PIHK, rekening transfer, 4 paket approved + published, dan agenda per paket | Ya |
 | `supabase/seed_demo_booking.sql` | 1 akun jamaah dengan dokumen dan pembayaran berbagai status | Opsional, untuk demo status |
+| `supabase/seed_demo_verifier.sql` | Akun `verifikator@safar.id` sebagai `kemenhaj_verifier` + 2 izin perpanjangan PPIU/PIHK berstatus `pending` untuk antrean verifikator | Opsional, untuk demo verifikasi |
 
-> Keduanya bukan migration. Jalankan lewat **Supabase Dashboard → SQL Editor**,
+> Ketiganya bukan migration. Jalankan lewat **Supabase Dashboard → SQL Editor**,
 > bukan `supabase db push`, supaya data demo tidak ikut terpasang di semua
 > environment.
 
@@ -86,6 +87,32 @@ Akun yang belum diisi seed tetap menampilkan empty state **Paket Belum Dipilih**
 dan bisa dipakai untuk mendemokan alur booking dari awal.
 
 ---
+
+## 2.5 Menyiapkan akun & antrean Verifikator Kemenhaj/Kemenag
+
+Akun demo verifikator sudah tersedia di Supabase Auth:
+
+| Email | Password | Role | Institusi |
+| :--- | :--- | :--- | :--- |
+| `verifikator@safar.id` | `SafarVerifikator2026!` | `kemenhaj_verifier` | Kemenag RI (Demo) |
+
+Untuk mengisi antrean verifikasi dengan pengajuan perpanjangan izin:
+
+1. Pastikan `seed_demo_marketplace.sql` sudah dijalankan.
+2. Buka `supabase/seed_demo_verifier.sql`, tempel ke **SQL Editor**, lalu **Run**.
+3. Login sebagai `verifikator@safar.id`, lalu buka `/verifier/antrean`.
+
+Yang dibuat seed verifier:
+
+- 2 izin `pending` untuk **Safar Travel Nusantara**:
+  - PPIU (Umrah) — `PPIU-2027-00124`
+  - PIHK (Haji Khusus) — `PIHK-2027-00457`
+- Dokumen PDF demo tersimpan di bucket privat `travel-assets` pada folder
+  `a1111111-1111-4111-8111-111111111111/licenses/`.
+
+Menyetujui izin perpanjangan otomatis mengubah izin verified lama menjadi
+`expired` dan mempertahankan Travel tetap `verified`; menolaknya tidak
+menurunkan status Travel selama izin verified lama masih berlaku.
 
 ## 3. Menghubungkan akun Travel ke katalog demo
 

@@ -36,7 +36,7 @@ function createSupabaseMock(responses) {
 
 describe('Auth profile resolution and session race protection', () => {
   it('accepts each official SAFAR role from the profiles row', async () => {
-    assert.deepEqual(VALID_ROLES, ['platform_admin', 'travel', 'jamaah']);
+    assert.deepEqual(VALID_ROLES, ['platform_admin', 'travel', 'jamaah', 'kemenhaj_verifier']);
 
     for (const role of VALID_ROLES) {
       const result = await resolveAuthProfile(
@@ -209,7 +209,7 @@ describe('Auth profile resolution and session race protection', () => {
     assert.equal(tracker.isActiveUser('user-a'), false);
   });
 
-  it('keeps password login, Jamaah registration provisioning metadata, and all three guarded routes', () => {
+  it('keeps password login, Jamaah registration provisioning metadata, and all four guarded routes', () => {
     const authSource = fs.readFileSync(path.resolve(process.cwd(), 'src/hooks/useAuth.jsx'), 'utf8');
     const loginSource = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/Login.jsx'), 'utf8');
     const registerSource = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/Register.jsx'), 'utf8');
@@ -251,6 +251,7 @@ describe('Auth profile resolution and session race protection', () => {
     assert.match(appSource, /allowedRoles=\{\['platform_admin'\]\}/);
     assert.match(appSource, /allowedRoles=\{\['travel'\]\}/);
     assert.match(appSource, /allowedRoles=\{\['jamaah'\]\}/);
+    assert.match(appSource, /allowedRoles=\{\['kemenhaj_verifier'\]\}/);
     assert.match(guardSource, /if \(!role \|\| !validRoles\.includes\(role\)\)/);
     assert.match(guardSource, /getProfileRecoveryState/);
     assert.match(guardSource, /onClick=\{\(\) => refreshProfile\(\)\}/);

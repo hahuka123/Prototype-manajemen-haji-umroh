@@ -4,14 +4,15 @@ Dokumen ini menjelaskan cara mengaktifkan login Google dan cara memberikan role
 akun pada prototype SAFAR. Database aktif: project Supabase **safar hajj**
 (`damfaijgeewuztuaalzc`).
 
-> **Status 15 Desember 2026:** login Google sudah aktif dan diuji di
+> **Status 16 Desember 2026:** login Google sudah aktif dan diuji di
 > `https://prototype-projek.vercel.app`. Site URL Supabase sudah diarahkan ke
 > domain Vercel dan redirect URL lokal + produksi sudah masuk allowlist.
 >
-> Yang **belum** tersedia: portal UI untuk role `kemenhaj_verifier`. Role dan
-> RPC verifikasinya sudah ada di database, tetapi aplikasi web belum punya
-> halaman verifikator. Jangan memberi role ini ke akun demo sampai portalnya
-> dibangun, karena frontend akan menolak role yang belum dikenali.
+> Portal **Verifikator Kemenhaj/Kemenag** sudah tersedia di `/verifier`
+> (dashboard, antrean izin pending, detail & riwayat verifikasi Travel,
+> persetujuan/penolakan izin, dan penangguhan Travel). Verifikator hanya
+> melihat legalitas Travel dan dokumen izin; tidak ada akses ke data jamaah,
+> order, dokumen jamaah, pembayaran, atau rekening Travel.
 
 ---
 
@@ -85,7 +86,7 @@ Tombol **Masuk dengan Google** sudah tersedia di halaman login. Alurnya:
    - `platform_admin` -> `/platform`
    - `travel` -> `/travel`
    - `jamaah` -> `/jamaah`
-   - `kemenhaj_verifier` -> portal verifikator (dibangun pada tahap UI berikutnya)
+   - `kemenhaj_verifier` -> `/verifier/dashboard`
 
 Kalau profil belum ada, akses ditolak dan pengguna diminta menghubungi admin.
 Ini disengaja agar OAuth tidak pernah memberi akses tanpa profil tepercaya.
@@ -124,6 +125,7 @@ membuat baris `profiles` dengan role `jamaah`.
 > | :--- | :--- | :--- |
 > | `hanifhk0412@gmail.com` | `platform_admin` | Mengelola Travel & memantau jamaah (tanpa data pribadi) |
 > | `safarhajj20@gmail.com` | `travel` | Pemilik `Safar Travel Nusantara` (4 paket demo, 3 jamaah) |
+> | `verifikator@safar.id` | `kemenhaj_verifier` | Verifikator Kemenag RI (Demo) — antrean izin PPIU/PIHK |
 > | `ujggg772@gmail.com` | `jamaah` | Akun demo booking: 6 dokumen & 3 pembayaran berbagai status |
 > | `fitrohnurhafidz@gmail.com` | `jamaah` | Akun marketplace dengan 3 dokumen menunggu verifikasi |
 >
@@ -146,10 +148,22 @@ membuat baris `profiles` dengan role `jamaah`.
    select public.admin_revoke_verifier_role('UUID_AKUN_VERIFIKATOR');
    ```
 
-> **Belum ada portal verifikator di aplikasi web.** Database sudah siap
-> (`travel_licenses`, `travel_verification_reviews`, RPC `get_verifier_queue`,
-> `review_travel_license`), tetapi belum ada halaman React dan role ini belum
-> masuk `VALID_ROLES`. Akun dengan role ini akan ditolak frontend saat ini.
+> **Akun demo verifikator:** `verifikator@safar.id` / password
+> `SafarVerifikator2026!` (role `kemenhaj_verifier`, institusi
+> `Kemenag RI (Demo)`). Setelah login, pengguna diarahkan ke
+> `/verifier/dashboard`.
+>
+> Halaman portal verifikator:
+> - `/verifier/dashboard` — ringkasan antrean izin pending.
+> - `/verifier/antrean` — daftar izin PPIU/PIHK pending, filter jenis izin,
+>   pencarian Travel, buka dokumen izin (signed URL privat), setujui/tolak izin.
+> - `/verifier/travel/:id` — detail Travel, daftar izin, riwayat keputusan
+>   (append-only), dan aksi **Tangguhkan Travel** dengan alasan wajib.
+>
+> Untuk mengisi ulang antrean demo (izin perpanjangan PPIU/PIHK milik Safar
+> Travel Nusantara berstatus `pending`), jalankan
+> `supabase/seed_demo_verifier.sql` di SQL Editor. Seed ini tidak mengubah izin
+> verified yang sedang aktif.
 
 ### 4.4 Bootstrap Platform Admin pertama
 
