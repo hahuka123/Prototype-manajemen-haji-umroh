@@ -9,21 +9,30 @@ class AssistantPage extends StatefulWidget {
     required this.role,
     required this.profile,
     required this.repository,
+    required this.session,
     super.key,
   });
 
   final String role;
   final Map<String, dynamic> profile;
   final SafarRepository repository;
+  final AssistantSession session;
 
   @override
   State<AssistantPage> createState() => _AssistantPageState();
 }
 
+/// Menyimpan percakapan selama aplikasi berjalan agar pesan tidak hilang saat
+/// pengguna berpindah tab. Riwayat tetap tidak disimpan ke perangkat/server.
+class AssistantSession {
+  final List<AssistantMessage> messages = [];
+  bool seeded = false;
+}
+
 class _AssistantPageState extends State<AssistantPage> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
-  final List<_AssistantMessage> _messages = [];
+  List<AssistantMessage> get _messages => widget.session.messages;
   bool _busy = false;
 
   _AssistantRoleContent get _content => _contentForRole(widget.role);
@@ -31,12 +40,15 @@ class _AssistantPageState extends State<AssistantPage> {
   @override
   void initState() {
     super.initState();
-    _messages.add(
-      _AssistantMessage.assistant(
-        '${_content.greeting}\n\nSaya hanya membaca ringkasan akun Anda dan '
-        'tidak dapat mengubah data, memverifikasi pembayaran, atau menyetujui izin.',
-      ),
-    );
+    if (!widget.session.seeded) {
+      widget.session.seeded = true;
+      _messages.add(
+        AssistantMessage.assistant(
+          '${_content.greeting}\n\nSaya hanya membaca ringkasan akun Anda dan '
+          'tidak dapat mengubah data, memverifikasi pembayaran, atau menyetujui izin.',
+        ),
+      );
+    }
   }
 
   @override
@@ -52,7 +64,7 @@ class _AssistantPageState extends State<AssistantPage> {
 
     setState(() {
       _busy = true;
-      _messages.add(_AssistantMessage.user(message));
+      _messages.add(AssistantMessage.user(message));
     });
     _controller.clear();
     _scrollToBottom();
@@ -62,7 +74,7 @@ class _AssistantPageState extends State<AssistantPage> {
       if (!mounted) return;
       setState(() {
         _messages.add(
-          _AssistantMessage.assistant(
+          AssistantMessage.assistant(
             reply.reply,
             mode: reply.mode,
           ),
@@ -71,13 +83,13 @@ class _AssistantPageState extends State<AssistantPage> {
     } on AssistantException catch (error) {
       if (!mounted) return;
       setState(() {
-        _messages.add(_AssistantMessage.error(error.message));
+        _messages.add(AssistantMessage.error(error.message));
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _messages.add(
-          _AssistantMessage.error(
+          AssistantMessage.error(
             'SAFAR AI belum dapat dihubungi. Periksa koneksi Anda lalu coba lagi.',
           ),
         );
@@ -296,11 +308,11 @@ class _AssistantPageState extends State<AssistantPage> {
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({required this.message});
 
-  final _AssistantMessage message;
+  final AssistantMessage message;
 
   @override
   Widget build(BuildContext context) {
-    final isUser = message.sender == _AssistantSender.user;
+    final isUser = message.sender == AssistantSender.user;
     final bubbleColor = message.isError
         ? const Color(0xfffef2f2)
         : isUser
@@ -406,33 +418,33 @@ class _TypingBubble extends StatelessWidget {
   }
 }
 
-enum _AssistantSender { user, assistant }
+enum AssistantSender { user, assistant }
 
-class _AssistantMessage {
-  const _AssistantMessage._({
+class AssistantMessage {
+  const AssistantMessage._({
     required this.sender,
     required this.text,
     this.mode,
     this.isError = false,
   });
 
-  factory _AssistantMessage.user(String text) =>
-      _AssistantMessage._(sender: _AssistantSender.user, text: text);
+  factory AssistantMessage.user(String text) =>
+      AssistantMessage._(sender: AssistantSender.user, text: text);
 
-  factory _AssistantMessage.assistant(String text, {String? mode}) =>
-      _AssistantMessage._(
-        sender: _AssistantSender.assistant,
+  factory AssistantMessage.assistant(String text, {String? mode}) =>
+      AssistantMessage._(
+        sender: AssistantSender.assistant,
         text: text,
         mode: mode,
       );
 
-  factory _AssistantMessage.error(String text) => _AssistantMessage._(
-        sender: _AssistantSender.assistant,
+  factory AssistantMessage.error(String text) => AssistantMessage._(
+        sender: AssistantSender.assistant,
         text: text,
         isError: true,
       );
 
-  final _AssistantSender sender;
+  final AssistantSender sender;
   final String text;
   final String? mode;
   final bool isError;

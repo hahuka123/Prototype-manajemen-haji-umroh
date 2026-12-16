@@ -24,6 +24,7 @@ class RoleShell extends StatefulWidget {
 
 class _RoleShellState extends State<RoleShell> {
   int _selectedIndex = 0;
+  final AssistantSession _assistantSession = AssistantSession();
 
   static const _jamaahSections = [
     _Section('Beranda', Icons.home_outlined),
@@ -126,6 +127,7 @@ class _RoleShellState extends State<RoleShell> {
               role: widget.profile['role'] as String,
               profile: widget.profile,
               repository: widget.repository,
+              session: _assistantSession,
             )
           : SectionPage(
               key: ValueKey('${widget.profile['role']}-${section.title}'),

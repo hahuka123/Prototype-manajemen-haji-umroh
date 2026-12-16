@@ -74,6 +74,44 @@ void main() {
 
     expect(find.text('Jawaban uji read-only'), findsOneWidget);
   });
+
+  testWidgets('percakapan SAFAR AI bertahan saat berpindah tab', (tester) async {
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-publishable-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    final authController = AuthController(client);
+    addTearDown(authController.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoleShell(
+          authController: authController,
+          repository: _FakeAssistantRepository(client),
+          profile: const {
+            'id': 'test-profile',
+            'full_name': 'Jamaah Uji Lokal',
+            'role': 'jamaah',
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.auto_awesome_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bagaimana status pesanan saya?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jawaban uji read-only'), findsOneWidget);
+
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.auto_awesome_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Jawaban uji read-only'), findsOneWidget);
+  });
 }
 
 class _FakeAssistantRepository extends SafarRepository {

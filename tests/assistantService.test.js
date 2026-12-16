@@ -4,6 +4,7 @@ import {
   ASSISTANT_MAX_MESSAGE_LENGTH,
   ASSISTANT_SUPPORTED_ROLES,
   createAssistantService,
+  friendlyAssistantStatusMessage,
   validateAssistantMessage
 } from '../src/services/assistantService.js';
 
@@ -86,5 +87,78 @@ describe('SAFAR AI web service', () => {
   it('5. Cakupan role MVP konsisten dengan panel web', () => {
     assert.deepEqual(ASSISTANT_SUPPORTED_ROLES, ['jamaah', 'travel', 'platform_admin']);
     assert.equal(ASSISTANT_SUPPORTED_ROLES.includes('kemenhaj_verifier'), false);
+  });
+
+  it('6. Menampilkan pesan status HTTP yang dapat ditindaklanjuti', async () => {
+    assert.match(friendlyAssistantStatusMessage(401), /login ulang/i);
+    assert.match(friendlyAssistantStatusMessage(403), /belum tersedia/i);
+    assert.match(friendlyAssistantStatusMessage(429), /Terlalu banyak/i);
+    assert.match(friendlyAssistantStatusMessage(502), /HTTP 502/);
+
+    const unauthorized = createAssistantService(
+      buildClient({
+        data: null,
+        error: { context: { status: 401 } }
+      }).client
+    );
+    await assert.rejects(() => unauthorized.ask('halo'), /login ulang/i);
+  });
+
+  it('7. Membaca pesan aman dari body Response Edge Function', async () => {
+    const error = {
+      context: {
+        status: 403,
+        clone: () => ({
+          text: async () => JSON.stringify({ ok: false, error: 'SAFAR AI belum tersedia untuk role akun ini.' })
+        })
+      }
+    };
+    const service = createAssistantService(buildClient({ data: null, error }).client);
+    await assert.rejects(() => service.ask('halo'), /belum tersedia untuk role/i);
+  });
+
+  it('8. Mencoba ulang sekali saat server 5xx lalu berhasil', async () => {
+    const calls = [];
+    const client = {
+      functions: {
+        invoke: async (_name, options) => {
+          calls.push(options);
+          if (calls.length === 1) {
+            return { data: null, error: { context: { status: 503 } } };
+          }
+          return {
+            data: { ok: true, mode: 'rules', reply: 'Pulih.', disclaimer: 'Read-only.' },
+            error: null
+          };
+        }
+      }
+    };
+
+    const result = await createAssistantService(client).ask('halo');
+    assert.equal(result.reply, 'Pulih.');
+    assert.equal(calls.length, 2);
+  });
+
+  it('9. Tidak mencoba ulang untuk 401 dan kegagalan jaringan tampil ramah', async () => {
+    const calls = [];
+    const client = {
+      functions: {
+        invoke: async () => {
+          calls.push(1);
+          return { data: null, error: { context: { status: 401 } } };
+        }
+      }
+    };
+    await assert.rejects(() => createAssistantService(client).ask('halo'), /login ulang/i);
+    assert.equal(calls.length, 1);
+
+    const offline = createAssistantService({
+      functions: {
+        invoke: async () => {
+          throw new TypeError('Failed to fetch');
+        }
+      }
+    });
+    await assert.rejects(() => offline.ask('halo'), /Periksa koneksi Anda/);
   });
 });
