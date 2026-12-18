@@ -36,6 +36,16 @@ sesi Supabase pengguna. API key provider AI tidak disimpan di aplikasi.
 Role `kemenhaj_verifier` belum didukung di Android dan akan menerima pesan bahwa
 portal verifikator hanya tersedia melalui aplikasi web SAFAR.
 
+Tab **Paket** untuk role `jamaah` memanggil RPC `get_public_packages` (sama
+seperti web) sehingga menampilkan katalog Travel terverifikasi, izin valid, dan
+paket approved + published. Tidak perlu proyek Supabase baru; aplikasi memakai
+proyek SAFAR yang sama. Bila katalog tampil kosong, periksa RPC
+`get_public_packages` di Supabase Remote dan filter Travel/izin/paket pada data.
+
+Untuk mengaktifkan model AI eksternal, atur secret server `AI_API_KEY`,
+`AI_MODEL`, dan opsional `AI_BASE_URL` pada proyek Supabase (lihat bagian
+SAFAR AI di README utama). API key tidak boleh dimasukkan ke aplikasi/APK.
+
 ## Unduhan APK
 
 APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
@@ -43,10 +53,10 @@ APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
 `--dart-define` proyek Supabase aktif dan menggunakan signing debug untuk
 kebutuhan prototipe; bukan untuk publikasi Google Play.
 
-- Build terakhir: 16 Desember 2026, `1.0.0+1`
-- Ukuran: 54.010.072 byte (± 51,5 MB)
-- SHA-256: `23e4ecd07a1c0483e804fcc72157e74e3c8e49d0ae38b99678bc9526bf7c7558`
-- Isi: SAFAR AI untuk `jamaah`, `travel`, dan `platform_admin`, login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
+- Build terakhir: 18 Desember 2026, `1.0.0+1`
+- Ukuran: 54.027.616 byte (± 51,5 MB)
+- SHA-256: `aa8dfb7cae79f74cd5ce8a44c55ee27d0882d806683432ddcc76b7404187900c`
+- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
 
 Setelah `flutter build apk --release` selesai, salin
 `build/app/outputs/flutter-apk/app-release.apk` ke

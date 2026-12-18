@@ -224,10 +224,23 @@ class SafarRepository {
       final package = Map<String, dynamic>.from(
         jamaah?['packages'] as Map? ?? const {},
       );
+      List<Map<String, dynamic>> catalog = const [];
+      String? notice;
+      try {
+        // Katalog publik memakai RPC yang sama dengan web: hanya Travel
+        // terverifikasi, izin valid, paket approved + published, tanpa PII.
+        catalog = _rows(await _client.rpc('get_public_packages'));
+      } catch (_) {
+        notice = 'Katalog paket publik belum dapat dimuat. Tarik ke bawah untuk mencoba lagi.';
+      }
+      if (notice == null && package.isEmpty && catalog.isEmpty) {
+        notice = 'Belum ada paket yang tayang saat ini.';
+      }
       return {
         'summary': const {},
-        'items': package.isEmpty ? const [] : [package],
-        'notice': package.isEmpty ? 'Paket perjalanan belum dipilih.' : null,
+        'items': catalog,
+        'own_package': package,
+        'notice': notice,
       };
     }
     final travel = await travelForOwner(profileId);

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_theme.dart';
@@ -42,13 +43,43 @@ class _AssistantPageState extends State<AssistantPage> {
     super.initState();
     if (!widget.session.seeded) {
       widget.session.seeded = true;
-      _messages.add(
-        AssistantMessage.assistant(
-          '${_content.greeting}\n\nSaya hanya membaca ringkasan akun Anda dan '
-          'tidak dapat mengubah data, memverifikasi pembayaran, atau menyetujui izin.',
-        ),
-      );
+      _seedGreeting();
     }
+    _scrollToBottom();
+  }
+
+  void _seedGreeting() {
+    _messages.add(
+      AssistantMessage.assistant(
+        '${_content.greeting}\n\nSaya hanya membaca ringkasan akun Anda dan '
+        'tidak dapat mengubah data, memverifikasi pembayaran, atau menyetujui izin.',
+      ),
+    );
+  }
+
+  void _resetConversation() {
+    if (_busy) return;
+    setState(() {
+      _messages
+        ..clear()
+        ..add(
+          AssistantMessage.assistant(
+            '${_content.greeting}\n\nSaya hanya membaca ringkasan akun Anda dan '
+            'tidak dapat mengubah data, memverifikasi pembayaran, atau menyetujui izin.',
+          ),
+        );
+    });
+    _controller.clear();
+  }
+
+  List<String> get _remainingSuggestions {
+    final asked = _messages
+        .where((message) => message.sender == AssistantSender.user)
+        .map((message) => message.text.trim())
+        .toSet();
+    return _content.suggestions
+        .where((suggestion) => !asked.contains(suggestion))
+        .toList();
   }
 
   @override
@@ -61,6 +92,7 @@ class _AssistantPageState extends State<AssistantPage> {
   Future<void> _send([String? preset]) async {
     final message = (preset ?? _controller.text).trim();
     if (message.isEmpty || _busy) return;
+    HapticFeedback.lightImpact();
 
     setState(() {
       _busy = true;
@@ -115,6 +147,8 @@ class _AssistantPageState extends State<AssistantPage> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final suggestions = _remainingSuggestions;
     return Column(
       children: [
         Container(
@@ -199,6 +233,33 @@ class _AssistantPageState extends State<AssistantPage> {
                   ],
                 ),
               ),
+              if (_messages.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Tooltip(
+                    message: 'Mulai ulang percakapan',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: _busy ? null : _resetConversation,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.refresh_rounded,
+                          color: Colors.white,
+                          size: 17,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -215,88 +276,120 @@ class _AssistantPageState extends State<AssistantPage> {
             },
           ),
         ),
-        if (_messages.length <= 1 && !_busy)
+        if (!_busy && suggestions.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _content.suggestions
-                  .map(
-                    (suggestion) => ActionChip(
-                      label: Text(
-                        suggestion,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onPressed: () => _send(suggestion),
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: Color(0xffdce5df)),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 2, 0, 8),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _controller,
-                        enabled: !_busy,
-                        minLines: 1,
-                        maxLines: 3,
-                        maxLength: assistantMaxMessageLength,
-                        textInputAction: TextInputAction.newline,
-                        decoration: const InputDecoration(
-                          hintText: 'Tulis pertanyaan tentang akun SAFAR…',
-                          counterText: '',
-                          isDense: true,
-                        ),
-                      ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 16, bottom: 6),
+                  child: Text(
+                    'Saran pertanyaan',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: AppTheme.muted,
                     ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: FilledButton(
-                        onPressed: _busy ? null : () => _send(),
-                        style: FilledButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          backgroundColor: AppTheme.green,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: _busy
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.send_rounded, size: 19),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  assistantDisclaimer,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    height: 1.4,
-                    color: Color(0xff7b8b83),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(right: 16),
+                  child: Row(
+                    children: [
+                      for (final suggestion in suggestions) ...[
+                        ActionChip(
+                          avatar: Icon(
+                            Icons.auto_awesome_outlined,
+                            size: 14,
+                            color: accent,
+                          ),
+                          label: Text(
+                            suggestion,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          onPressed: () => _send(suggestion),
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: AppTheme.border),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
                   ),
                 ),
               ],
+            ),
+          ),
+        Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: AppTheme.border)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          enabled: !_busy,
+                          minLines: 1,
+                          maxLines: 3,
+                          maxLength: assistantMaxMessageLength,
+                          textInputAction: TextInputAction.newline,
+                          decoration: const InputDecoration(
+                            hintText: 'Tulis pertanyaan tentang akun SAFAR…',
+                            counterText: '',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: FilledButton(
+                          onPressed: _busy ? null : () => _send(),
+                          style: FilledButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            backgroundColor: accent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.send_rounded, size: 19),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    assistantDisclaimer,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.4,
+                      color: AppTheme.muted,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -310,28 +403,38 @@ class _MessageBubble extends StatelessWidget {
 
   final AssistantMessage message;
 
+  Future<void> _copy(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: message.text));
+    HapticFeedback.selectionClick();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Jawaban disalin ke papan klip.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
     final isUser = message.sender == AssistantSender.user;
     final bubbleColor = message.isError
         ? const Color(0xfffef2f2)
         : isUser
-            ? AppTheme.green
+            ? accent
             : Colors.white;
     final textColor = message.isError
         ? const Color(0xff991b1b)
         : isUser
             ? Colors.white
             : const Color(0xff1e293b);
+    final showMeta = message.mode != null || (!isUser && !message.isError);
 
-    return Align(
-      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+    final bubble = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width * (isUser ? 0.8 : 0.72),
+      ),
       child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.82,
-        ),
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 9),
         decoration: BoxDecoration(
           color: bubbleColor,
           borderRadius: BorderRadius.only(
@@ -345,11 +448,13 @@ class _MessageBubble extends StatelessWidget {
               : Border.all(
                   color: message.isError
                       ? const Color(0xfffecaca)
-                      : const Color(0xffe2e8f0),
+                      : AppTheme.border,
                 ),
+          boxShadow: isUser ? null : AppTheme.softShadow,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               message.text,
@@ -359,61 +464,183 @@ class _MessageBubble extends StatelessWidget {
                 height: 1.5,
               ),
             ),
-            if (message.mode != null) ...[
-              const SizedBox(height: 5),
-              Text(
-                message.mode == 'provider' ? 'Model AI' : 'Panduan lokal',
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                  color: Color(0xff64748b),
-                ),
+            if (showMeta) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (message.mode != null)
+                    Text(
+                      message.mode == 'provider'
+                          ? 'Model AI'
+                          : 'Panduan lokal',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                        color: AppTheme.muted,
+                      ),
+                    ),
+                  if (!isUser && !message.isError) ...[
+                    if (message.mode != null) const SizedBox(width: 8),
+                    Tooltip(
+                      message: 'Salin jawaban',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => _copy(context),
+                        child: const Padding(
+                          padding: EdgeInsets.all(3),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.copy_rounded,
+                                size: 12,
+                                color: AppTheme.muted,
+                              ),
+                              SizedBox(width: 3),
+                              Text(
+                                'Salin',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
           ],
         ),
       ),
     );
+
+    if (isUser) {
+      return Align(alignment: Alignment.centerRight, child: bubble);
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          margin: const EdgeInsets.only(right: 8, top: 2),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(Icons.auto_awesome, size: 14, color: accent),
+        ),
+        Flexible(
+          child: Align(alignment: Alignment.centerLeft, child: bubble),
+        ),
+      ],
+    );
   }
 }
 
-class _TypingBubble extends StatelessWidget {
+class _TypingBubble extends StatefulWidget {
   const _TypingBubble();
 
   @override
+  State<_TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<_TypingBubble>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  double _opacity(int index) {
+    final t = (_controller.value + index / 3) % 1;
+    final wave = 1 - (2 * (t - 0.5)).abs();
+    return 0.3 + 0.7 * wave;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(16),
-            topRight: Radius.circular(16),
-            bottomLeft: Radius.circular(6),
-            bottomRight: Radius.circular(16),
+    final accent = Theme.of(context).colorScheme.primary;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          margin: const EdgeInsets.only(right: 8, top: 2),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(9),
           ),
-          border: Border.all(color: const Color(0xffe2e8f0)),
+          child: Icon(Icons.auto_awesome, size: 14, color: accent),
         ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
+        Flexible(
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(16),
+                topRight: Radius.circular(16),
+                bottomLeft: Radius.circular(6),
+                bottomRight: Radius.circular(16),
+              ),
+              border: Border.all(color: AppTheme.border),
+              boxShadow: AppTheme.softShadow,
             ),
-            SizedBox(width: 8),
-            Text(
-              'Menyiapkan jawaban…',
-              style: TextStyle(fontSize: 12.5, color: Color(0xff475569)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var index = 0; index < 3; index++)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Opacity(
+                            opacity: _opacity(index),
+                            child: Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Flexible(
+                  child: Text(
+                    'SAFAR AI sedang menyiapkan jawaban…',
+                    style: TextStyle(fontSize: 12, color: AppTheme.muted),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

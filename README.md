@@ -217,9 +217,9 @@ Prototype-manajemen-haji-umroh/
 APK release SAFAR Mobile dapat diunduh langsung dari web:
 
 - **Unduhan**: [`/downloads/safar-android.apk`](/downloads/safar-android.apk) (tautan yang sama tampil di halaman `/login`).
-- **Ukuran**: 54.010.072 byte (± 51,5 MB).
+- **Ukuran**: 54.027.616 byte (± 51,5 MB).
 - **Versi**: `1.0.0+1` (lihat `mobile/pubspec.yaml`).
-- **SHA-256**: `23e4ecd07a1c0483e804fcc72157e74e3c8e49d0ae38b99678bc9526bf7c7558`.
+- **SHA-256**: `aa8dfb7cae79f74cd5ce8a44c55ee27d0882d806683432ddcc76b7404187900c`.
 - **Konfigurasi**: dibangun dengan `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` dari proyek Supabase SAFAR aktif (hanya memuat anon/publishable key, bukan service role atau API key provider AI).
 - **Signing**: memakai debug keystore Flutter untuk kebutuhan prototipe, sehingga **belum** layak dipublikasikan di Google Play.
 
@@ -229,10 +229,12 @@ APK release SAFAR Mobile dapat diunduh langsung dari web:
 3. Login memakai akun SAFAR yang sama seperti versi web melalui **Masuk dengan Google** atau email/kata sandi. Tombol mata pada kolom kata sandi dapat digunakan untuk memeriksa sandi yang diketik.
 
 ### Cakupan role mobile
-- `jamaah`: marketplace travel-first, booking request, dokumen, tagihan/pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
+- `jamaah`: marketplace travel-first, katalog paket publik (RPC `get_public_packages` yang sama dengan web), booking request, dokumen, tagihan/pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
 - `travel`: data jamaah, paket, dokumen, pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
 - `platform_admin`: monitoring Travel, pengguna, agregat, notifikasi, dan **SAFAR AI**.
 - `kemenhaj_verifier`: **tidak didukung** di mobile — portal verifikator hanya tersedia di web.
+
+Tampilan mobile memakai palet dan aksen per role yang sama dengan web, navbar atas bergaya navbar web (sapaan pengguna, notifikasi, menu akun), drawer navigasi bergaya sidebar web, serta bottom navigation dengan indikator gradien sesuai role. Tidak diperlukan proyek Supabase baru untuk mobile; aplikasi memakai proyek, Auth, RLS, dan RPC yang sama dengan web.
 
 ### Membangun ulang APK
 ```powershell
@@ -259,6 +261,34 @@ SAFAR AI sudah terintegrasi pada web dan aplikasi Android untuk role **Jamaah**,
 - Assistant tidak dapat mengubah data, memverifikasi pembayaran/dokumen, menyetujui izin, atau mengubah role. Riwayat percakapan tidak disimpan.
 
 Dokumentasi arsitektur, batas privasi, dan konfigurasi secret ada di [`docs/LAPORAN-RENCANA-AI-ASSISTANT-GOOGLE-LOGIN.md`](./docs/LAPORAN-RENCANA-AI-ASSISTANT-GOOGLE-LOGIN.md).
+
+#### Mengaktifkan model AI eksternal
+
+Edge Function `safar-assistant` sudah mendukung provider **OpenAI-compatible Chat Completions**. Selama secret belum diatur (atau provider gagal dihubungi), SAFAR AI otomatis memakai panduan lokal deterministik (`mode: "rules"`). Setelah secret diatur, balasan model memakai `mode: "provider"` dan aplikasi menandainya sebagai **Model AI**.
+
+Atur secret **hanya di server Supabase** (Dashboard → Project Settings → Edge Functions → Secrets, atau Supabase CLI). Jangan pernah menaruh API key di `.env` Vercel, `VITE_*`, source code, atau APK:
+
+```powershell
+supabase secrets set --project-ref damfaijgeewuztuaalzc `
+  AI_API_KEY="<api-key-provider>" `
+  AI_MODEL="gpt-4o-mini"
+```
+
+Variabel yang dibaca function: `AI_API_KEY` (atau `OPENAI_API_KEY`), `AI_MODEL`, dan `AI_BASE_URL` (default `https://api.openai.com/v1`). Contoh konfigurasi provider OpenAI-compatible:
+
+| Provider | `AI_BASE_URL` | Contoh `AI_MODEL` |
+| :--- | :--- | :--- |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Google Gemini (endpoint OpenAI-compatible) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `<vendor>/<model>` sesuai katalog OpenRouter |
+
+Setelah secret disimpan, panggilan berikutnya langsung memakai provider tanpa perlu rebuild web/APK. Deploy ulang function hanya diperlukan bila kode `supabase/functions/safar-assistant/index.ts` berubah:
+
+```powershell
+supabase functions deploy safar-assistant --project-ref damfaijgeewuztuaalzc
+```
+
+Batas keamanan tetap berlaku untuk mode provider: JWT pengguna divalidasi, konteks diambil dari RPC `get_assistant_context()` sesuai role/RLS dan tanpa PII, function hanya mengirim ringkasan konteks (maks. 8.000 karakter) + pertanyaan, tidak ada aksi mutasi, dan riwayat percakapan tetap tidak disimpan di server. Jika provider mengembalikan error/timeout, function kembali ke jawaban lokal agar fitur tidak mati.
 
 ### Pipeline Machine Learning
 

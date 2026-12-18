@@ -60,7 +60,7 @@ class _SectionPageState extends State<SectionPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Aksi gagal: $error'),
-          backgroundColor: const Color(0xffb42318),
+          backgroundColor: AppTheme.danger,
         ),
       );
     }
@@ -96,8 +96,10 @@ class _SectionPageState extends State<SectionPage> {
 
         return RefreshIndicator(
           onRefresh: () async => _reload(),
+          color: Theme.of(context).colorScheme.primary,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+            physics: const AlwaysScrollableScrollPhysics(),
             children: [
               _PageHeading(
                 title: _heading,
@@ -121,6 +123,8 @@ class _SectionPageState extends State<SectionPage> {
                 _buildDashboard(summary, data, items)
               else if (widget.section == 'Profil')
                 _buildProfile(summary, items)
+              else if (widget.section == 'Paket')
+                _buildPackages(data, items)
               else if (widget.section == 'Dokumen')
                 _buildDocuments(items)
               else if (widget.section == 'Tagihan' ||
@@ -151,6 +155,10 @@ class _SectionPageState extends State<SectionPage> {
 
   String get _subtitle => switch (widget.section) {
     'Beranda' => widget.profile['full_name'] as String? ?? 'Selamat datang',
+    'Paket' =>
+      widget.role == 'jamaah'
+          ? 'Paket terdaftar dan katalog Travel terverifikasi.'
+          : 'Daftar paket perjalanan Travel Anda.',
     'Dokumen' =>
       widget.role == 'jamaah'
           ? 'Pantau status verifikasi berkas Anda.'
@@ -197,7 +205,7 @@ class _SectionPageState extends State<SectionPage> {
           _InfoCard(
             title: package['name'] as String? ?? 'Paket belum dipilih',
             subtitle: package['departure_date'] == null
-                ? 'Informasi keberangkatan belum tersedia.'
+                ? 'Belum ada paket terdaftar. Buka tab Paket untuk menjelajahi katalog Travel terverifikasi.'
                 : 'Berangkat ${_date(package['departure_date'])} · Pulang ${_date(package['return_date'])}',
             icon: Icons.flight_takeoff_rounded,
           ),
@@ -211,11 +219,7 @@ class _SectionPageState extends State<SectionPage> {
           const Text(
             'Persentase dokumen menghitung berkas berstatus Lengkap saja. '
             'Berkas yang menunggu verifikasi belum dianggap terverifikasi.',
-            style: TextStyle(
-              color: Color(0xff64746c),
-              fontSize: 12,
-              height: 1.4,
-            ),
+            style: TextStyle(color: AppTheme.muted, fontSize: 12, height: 1.4),
           ),
         ],
       );
@@ -339,6 +343,46 @@ class _SectionPageState extends State<SectionPage> {
         const SizedBox(height: 12),
         const _Notice(
           message: 'Perubahan profil dan pengelolaan akun dilakukan melalui alur yang tersedia pada aplikasi Web SAFAR.',
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPackages(
+    Map<String, dynamic> data,
+    List<Map<String, dynamic>> items,
+  ) {
+    if (widget.role != 'jamaah') return _buildItems(items);
+
+    final own = Map<String, dynamic>.from(
+      data['own_package'] as Map? ?? const {},
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (own.isNotEmpty) ...[
+          const _SectionTitle('Paket saya'),
+          _PackageCard(package: own, mine: true),
+          const SizedBox(height: 10),
+        ] else ...[
+          const _InfoCard(
+            title: 'Belum ada paket terpilih',
+            subtitle: 'Jelajahi paket dari Travel terverifikasi di bawah ini, lalu ajukan pendaftaran melalui portal web SAFAR atau Travel terkait.',
+            icon: Icons.travel_explore_rounded,
+          ),
+          const SizedBox(height: 18),
+        ],
+        const _SectionTitle('Jelajahi paket'),
+        if (items.isEmpty)
+          const _EmptyCard(message: 'Belum ada paket yang tayang saat ini.')
+        else
+          ...items.map((item) => _PackageCard(package: item)),
+        const SizedBox(height: 8),
+        const Text(
+          'Hanya paket dari Travel terverifikasi dengan izin valid dan sudah '
+          'disetujui yang ditampilkan. Pendaftaran paket dilakukan melalui '
+          'portal web SAFAR.',
+          style: TextStyle(color: AppTheme.muted, fontSize: 11.5, height: 1.45),
         ),
       ],
     );
@@ -488,11 +532,7 @@ class _SectionPageState extends State<SectionPage> {
           const Text(
             'Tagihan hanya berkurang berdasarkan pembayaran berstatus verified. '
             'Unggah bukti transfer tidak berarti pembayaran lunas.',
-            style: TextStyle(
-              color: Color(0xff64746c),
-              fontSize: 12,
-              height: 1.4,
-            ),
+            style: TextStyle(color: AppTheme.muted, fontSize: 12, height: 1.4),
           ),
         ],
       );
@@ -881,7 +921,7 @@ class _SectionPageState extends State<SectionPage> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       formErrorMessage,
-                      style: const TextStyle(color: Color(0xffb42318)),
+                      style: const TextStyle(color: AppTheme.danger),
                     ),
                   ),
               ],
@@ -1007,7 +1047,7 @@ class _SectionPageState extends State<SectionPage> {
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       errorMessage,
-                      style: const TextStyle(color: Color(0xffb42318)),
+                      style: const TextStyle(color: AppTheme.danger),
                     ),
                   ),
                 ),
@@ -1102,7 +1142,7 @@ class _SectionPageState extends State<SectionPage> {
                     const SizedBox(height: 12),
                     const Text(
                       'Tindakan pengelolaan dan perubahan status Travel tidak tersedia pada aplikasi mobile.',
-                      style: TextStyle(color: Color(0xff64746c), fontSize: 12),
+                      style: TextStyle(color: AppTheme.muted, fontSize: 12),
                     ),
                   ],
                 );
@@ -1142,20 +1182,35 @@ class _SmallMetric extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-    decoration: BoxDecoration(
-      color: AppTheme.green.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
-        Text(label, style: const TextStyle(fontSize: 11)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.14)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              color: AppTheme.ink,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 10.5, color: AppTheme.muted),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _PageHeading extends StatelessWidget {
@@ -1180,17 +1235,35 @@ class _PageHeading extends StatelessWidget {
             children: [
               Text(
                 title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 25,
+                  fontSize: 24,
                   fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                  height: 1.2,
+                  color: AppTheme.ink,
                 ),
               ),
-              const SizedBox(height: 5),
-              Text(subtitle, style: const TextStyle(color: Color(0xff64746c))),
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppTheme.muted,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
             ],
           ),
         ),
-        ...[trailing].whereType<Widget>(),
+        if (trailing case final trailingWidget?)
+          Padding(
+            padding: const EdgeInsets.only(left: 8, top: 2),
+            child: trailingWidget,
+          ),
       ],
     );
   }
@@ -1211,47 +1284,83 @@ class _MetricGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final columns = width > 620 ? 3 : 2;
-    return GridView.count(
-      crossAxisCount: columns,
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: width > 620 ? 2.2 : 1.55,
-      children: values.map((metric) {
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(metric.icon, color: AppTheme.green, size: 21),
-                const Spacer(),
-                Text(
-                  metric.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  metric.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xff64746c),
-                  ),
-                ),
-              ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 620 ? 3 : 2;
+        const spacing = 10.0;
+        final width =
+            (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final metric in values)
+              SizedBox(
+                width: width,
+                child: _MetricCard(metric: metric),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({required this.metric});
+
+  final _Metric metric;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 108),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(metric.icon, color: accent, size: 18),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            metric.value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.ink,
+              letterSpacing: -0.3,
             ),
           ),
-        );
-      }).toList(),
+          const SizedBox(height: 2),
+          Text(
+            metric.label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppTheme.muted,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1275,22 +1384,89 @@ class _DataCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    final accent = Theme.of(context).colorScheme.primary;
+    return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-        leading: CircleAvatar(
-          backgroundColor: AppTheme.green.withValues(alpha: 0.1),
-          child: Icon(icon, color: AppTheme.green, size: 21),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, color: accent, size: 21),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: AppTheme.ink,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          maxLines: 5,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.muted,
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (status case final statusLabel?)
+                    if (trailing == null) ...[
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: _StatusPill(status: statusLabel),
+                      ),
+                    ],
+                ],
+              ),
+              if (trailing case final trailingWidget?) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    if (status case final statusLabel?)
+                      Flexible(child: _StatusPill(status: statusLabel)),
+                    const Spacer(),
+                    trailingWidget,
+                  ],
+                ),
+              ],
+            ],
+          ),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Text(subtitle, maxLines: 4, overflow: TextOverflow.ellipsis),
-        ),
-        trailing:
-            trailing ?? (status == null ? null : _StatusPill(status: status!)),
       ),
     );
   }
@@ -1309,38 +1485,304 @@ class _InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 25,
-              backgroundColor: AppTheme.green.withValues(alpha: 0.1),
-              child: Icon(icon, color: AppTheme.green),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(color: Color(0xff64746c)),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    final accent = Theme.of(context).colorScheme.primary;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [accent.withValues(alpha: 0.09), Colors.white],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(13),
+              boxShadow: [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.28),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Icon(icon, color: Colors.white, size: 22),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    color: AppTheme.ink,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  subtitle,
+                  maxLines: 6,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppTheme.secondaryInk,
+                    fontSize: 12.5,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _PackageCard extends StatelessWidget {
+  const _PackageCard({required this.package, this.mine = false});
+
+  final Map<String, dynamic> package;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final travelName = package['travel_name'] as String?;
+    final type = package['type'] as String? ?? '';
+    final city = package['departure_city'] as String? ?? '';
+    final duration = package['duration'];
+    final seats = package['seats_left'];
+    final rating = package['average_rating'];
+    final isPublished = package['is_published'];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.flight_takeoff_rounded,
+                  color: accent,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      package['name'] as String? ?? 'Paket perjalanan',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: AppTheme.ink,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.apartment_rounded,
+                          size: 13,
+                          color: AppTheme.muted,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            travelName ??
+                                (mine ? 'Paket terdaftar' : 'Travel SAFAR'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _rupiah(package['price']),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'per jamaah',
+                    style: TextStyle(fontSize: 9.5, color: AppTheme.muted),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (mine || isPublished == false) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (mine) _PackageTag(label: 'Paket saya', color: accent),
+                if (isPublished == false)
+                  const _PackageTag(
+                    label: 'Belum dipublikasikan',
+                    color: AppTheme.warningText,
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (type.isNotEmpty)
+                _MetaChip(icon: Icons.category_outlined, label: type),
+              if (duration != null)
+                _MetaChip(
+                  icon: Icons.schedule_rounded,
+                  label: '$duration hari',
+                ),
+              if (city.isNotEmpty)
+                _MetaChip(icon: Icons.place_outlined, label: city),
+              if (seats != null)
+                _MetaChip(
+                  icon: Icons.event_seat_outlined,
+                  label: 'Sisa $seats kursi',
+                ),
+              if (rating is num && rating > 0)
+                _MetaChip(
+                  icon: Icons.star_rounded,
+                  label: rating.toStringAsFixed(1),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(
+                Icons.calendar_today_outlined,
+                size: 13,
+                color: AppTheme.muted,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  package['return_date'] == null
+                      ? 'Berangkat ${_date(package['departure_date'])}'
+                      : '${_date(package['departure_date'])} – ${_date(package['return_date'])}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.secondaryInk,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PackageTag extends StatelessWidget {
+  const _PackageTag({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: color.withValues(alpha: 0.2)),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
+class _MetaChip extends StatelessWidget {
+  const _MetaChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(
+      color: AppTheme.canvas,
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: AppTheme.border),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: AppTheme.muted),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 10.5,
+            color: AppTheme.secondaryInk,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _StatusPill extends StatelessWidget {
@@ -1351,30 +1793,42 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (status.toLowerCase()) {
-      'lengkap' ||
-      'verified' ||
-      'terverifikasi' ||
-      'dibaca' => const Color(0xff087f5b),
-      'ditolak' || 'rejected' || 'suspended' => const Color(0xffb42318),
-      'menunggu verifikasi' || 'pending' || 'baru' => const Color(0xffa15c00),
-      _ => const Color(0xff64746c),
+      'lengkap' || 'verified' || 'terverifikasi' || 'dibaca' => AppTheme.green,
+      'ditolak' || 'rejected' || 'suspended' => AppTheme.danger,
+      'menunggu verifikasi' || 'pending' || 'baru' => AppTheme.warningText,
+      _ => AppTheme.muted,
     };
     return Container(
-      constraints: const BoxConstraints(maxWidth: 132),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      constraints: const BoxConstraints(maxWidth: 118),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
-      child: Text(
-        status,
-        textAlign: TextAlign.center,
-        maxLines: 2,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              status,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                height: 1.25,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1386,13 +1840,40 @@ class _SectionTitle extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 9),
-    child: Text(
-      title,
-      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 16,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [accent, accent.withValues(alpha: 0.45)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: AppTheme.ink,
+                letterSpacing: -0.2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _EmptyCard extends StatelessWidget {
@@ -1402,10 +1883,27 @@ class _EmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Center(child: Text(message, textAlign: TextAlign.center)),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.inbox_outlined, size: 30, color: AppTheme.muted),
+          const SizedBox(height: 10),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppTheme.muted,
+              fontSize: 12.5,
+              height: 1.45,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1418,13 +1916,33 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(13),
     decoration: BoxDecoration(
-      color: const Color(0xfffff8e6),
+      color: AppTheme.warningSurface,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xfff3e2ad)),
+      border: Border.all(color: AppTheme.warningBorder),
     ),
-    child: Text(message, style: const TextStyle(height: 1.4)),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(
+          Icons.info_outline_rounded,
+          size: 17,
+          color: AppTheme.warningText,
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(
+              color: AppTheme.warningText,
+              fontSize: 12.5,
+              height: 1.5,
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -1442,25 +1960,52 @@ class _StateMessage extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 40, color: AppTheme.green),
-          const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Text(message, textAlign: TextAlign.center),
-          if (action case final actionWidget?) ...[
-            const SizedBox(height: 12),
-            actionWidget,
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Icon(icon, size: 30, color: accent),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                color: AppTheme.ink,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppTheme.muted,
+                fontSize: 12.5,
+                height: 1.5,
+              ),
+            ),
+            if (action case final actionWidget?) ...[
+              const SizedBox(height: 16),
+              actionWidget,
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 List<Map<String, dynamic>> _rows(dynamic value) {
