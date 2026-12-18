@@ -4,9 +4,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/error_message.dart';
 import '../core/theme/app_theme.dart';
 import '../core/validation/input_validation.dart';
 import '../data/repositories/safar_repository.dart';
+import 'booking_sheet.dart';
+import 'profile_editor_sheet.dart';
 
 class SectionPage extends StatefulWidget {
   const SectionPage({
@@ -14,6 +17,7 @@ class SectionPage extends StatefulWidget {
     required this.profile,
     required this.section,
     required this.repository,
+    this.onProfileUpdated,
     super.key,
   });
 
@@ -21,6 +25,7 @@ class SectionPage extends StatefulWidget {
   final Map<String, dynamic> profile;
   final String section;
   final SafarRepository repository;
+  final Future<void> Function()? onProfileUpdated;
 
   @override
   State<SectionPage> createState() => _SectionPageState();
@@ -59,7 +64,7 @@ class _SectionPageState extends State<SectionPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Aksi gagal: $error'),
+          content: Text('Aksi gagal: ${friendlyError(error)}'),
           backgroundColor: AppTheme.danger,
         ),
       );
@@ -157,8 +162,9 @@ class _SectionPageState extends State<SectionPage> {
     'Beranda' => widget.profile['full_name'] as String? ?? 'Selamat datang',
     'Paket' =>
       widget.role == 'jamaah'
-          ? 'Paket terdaftar dan katalog Travel terverifikasi.'
+          ? 'Paket terdaftar, pesanan, dan katalog Travel terverifikasi.'
           : 'Daftar paket perjalanan Travel Anda.',
+    'Profil' => 'Kelola informasi akun dan data jamaah Anda.',
     'Dokumen' =>
       widget.role == 'jamaah'
           ? 'Pantau status verifikasi berkas Anda.'
@@ -300,6 +306,7 @@ class _SectionPageState extends State<SectionPage> {
       extra['packages'] as Map? ?? const {},
     );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _InfoCard(
           title: summary['full_name'] as String? ?? 'Nama belum tersedia',
@@ -307,6 +314,14 @@ class _SectionPageState extends State<SectionPage> {
               '${_roleName(summary['role'])}\n${summary['phone'] ?? 'Nomor telepon belum tersedia'}',
           icon: Icons.person_outline,
         ),
+        if (widget.role == 'jamaah') ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => _openProfileEditor(summary, extra),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit Profil'),
+          ),
+        ],
         if (widget.role == 'jamaah' && extra.isNotEmpty) ...[
           const SizedBox(height: 12),
           _InfoCard(
@@ -341,9 +356,19 @@ class _SectionPageState extends State<SectionPage> {
           ),
         ],
         const SizedBox(height: 12),
-        const _Notice(
-          message: 'Perubahan profil dan pengelolaan akun dilakukan melalui alur yang tersedia pada aplikasi Web SAFAR.',
-        ),
+        if (widget.role == 'jamaah')
+          const _Notice(
+            message:
+                'Nama lengkap dan nomor telepon dapat diperbarui melalui tombol '
+                'Edit Profil. NIK, status jamaah, dan paket terdaftar tidak '
+                'dapat diubah dari menu profil.',
+          )
+        else
+          const _Notice(
+            message:
+                'Pengelolaan profil Travel dan Admin dilakukan melalui portal '
+                'web SAFAR.',
+          ),
       ],
     );
   }
@@ -357,6 +382,8 @@ class _SectionPageState extends State<SectionPage> {
     final own = Map<String, dynamic>.from(
       data['own_package'] as Map? ?? const {},
     );
+    final orders = _rows(data['orders']);
+    final ordersNotice = data['orders_notice'] as String?;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -367,7 +394,10 @@ class _SectionPageState extends State<SectionPage> {
         ] else ...[
           const _InfoCard(
             title: 'Belum ada paket terpilih',
-            subtitle: 'Jelajahi paket dari Travel terverifikasi di bawah ini, lalu ajukan pendaftaran melalui portal web SAFAR atau Travel terkait.',
+            subtitle:
+                'Pilih paket dari Travel terverifikasi di bawah ini lalu '
+                'ajukan pendaftaran langsung dari aplikasi. Travel akan '
+                'meninjau permintaan Anda.',
             icon: Icons.travel_explore_rounded,
           ),
           const SizedBox(height: 18),
@@ -376,15 +406,53 @@ class _SectionPageState extends State<SectionPage> {
         if (items.isEmpty)
           const _EmptyCard(message: 'Belum ada paket yang tayang saat ini.')
         else
-          ...items.map((item) => _PackageCard(package: item)),
-        const SizedBox(height: 8),
+          ...items.map(
+            (item) => _PackageCard(
+              package: item,
+              onBook: () => _openBookingSheet(item),
+            ),
+          ),
+        const SizedBox(height: 18),
+        if (orders.isNotEmpty) ...[
+          const _SectionTitle('Pesanan saya'),
+          ...orders.map(_orderCard),
+          const SizedBox(height: 8),
+        ],
+        if (ordersNotice != null) ...[
+          _Notice(message: ordersNotice),
+          const SizedBox(height: 10),
+        ],
         const Text(
           'Hanya paket dari Travel terverifikasi dengan izin valid dan sudah '
-          'disetujui yang ditampilkan. Pendaftaran paket dilakukan melalui '
-          'portal web SAFAR.',
+          'disetujui yang ditampilkan. Booking request belum mengunci kursi '
+          'sampai diterima oleh Travel.',
           style: TextStyle(color: AppTheme.muted, fontSize: 11.5, height: 1.45),
         ),
       ],
+    );
+  }
+
+  Widget _orderCard(Map<String, dynamic> order) {
+    final package = Map<String, dynamic>.from(
+      order['packages'] as Map? ?? const {},
+    );
+    final travel = Map<String, dynamic>.from(
+      order['travels'] as Map? ?? const {},
+    );
+    final rejection = order['rejection_reason']?.toString().trim();
+    final subtitle = [
+      'No. ${order['order_number'] ?? '-'} · ${order['traveler_count'] ?? 1} jamaah · '
+          'Total ${_rupiah(order['total_amount'])}',
+      if (travel['name'] != null) 'Travel: ${travel['name']}',
+      if (package['departure_date'] != null)
+        'Berangkat ${_date(package['departure_date'])}',
+      if (rejection != null && rejection.isNotEmpty) 'Alasan: $rejection',
+    ].join('\n');
+    return _DataCard(
+      icon: Icons.receipt_long_outlined,
+      title: package['name'] as String? ?? 'Paket perjalanan',
+      subtitle: subtitle,
+      status: _orderStatusLabel(order['status']),
     );
   }
 
@@ -705,6 +773,78 @@ class _SectionPageState extends State<SectionPage> {
           '${package['name'] == null ? '' : '\n${package['name']}'}',
       status: null,
     );
+  }
+
+  Future<void> _openBookingSheet(Map<String, dynamic> package) async {
+    final packageId = package['id']?.toString();
+    if (packageId == null || packageId.isEmpty) {
+      _showMessage('Paket tidak valid.');
+      return;
+    }
+    Map<String, dynamic>? jamaah;
+    try {
+      jamaah = await widget.repository.jamaahForProfile(
+        widget.profile['id'] as String,
+      );
+    } catch (_) {
+      jamaah = null;
+    }
+    if (!mounted) return;
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => BookingSheet(
+        packageData: package,
+        profile: widget.profile,
+        jamaah: jamaah,
+        repository: widget.repository,
+      ),
+    );
+    if (result == null || !mounted) return;
+    final orderNumber = result['order_number'];
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          orderNumber == null
+              ? 'Booking request terkirim. Menunggu respons Travel.'
+              : 'Booking request terkirim ($orderNumber). Menunggu respons Travel.',
+        ),
+      ),
+    );
+    _reload();
+  }
+
+  Future<void> _openProfileEditor(
+    Map<String, dynamic> summary,
+    Map<String, dynamic> jamaah,
+  ) async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => ProfileEditorSheet(
+        role: widget.role,
+        profile: summary,
+        jamaah: jamaah.isEmpty ? null : jamaah,
+        repository: widget.repository,
+      ),
+    );
+    if (message == null || !mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+    await widget.onProfileUpdated?.call();
+    if (!mounted) return;
+    _reload();
   }
 
   Future<void> _uploadDocument(Map<String, dynamic> document) async {
@@ -1553,10 +1693,15 @@ class _InfoCard extends StatelessWidget {
 }
 
 class _PackageCard extends StatelessWidget {
-  const _PackageCard({required this.package, this.mine = false});
+  const _PackageCard({
+    required this.package,
+    this.mine = false,
+    this.onBook,
+  });
 
   final Map<String, dynamic> package;
   final bool mine;
+  final VoidCallback? onBook;
 
   @override
   Widget build(BuildContext context) {
@@ -1566,6 +1711,7 @@ class _PackageCard extends StatelessWidget {
     final city = package['departure_city'] as String? ?? '';
     final duration = package['duration'];
     final seats = package['seats_left'];
+    final isFull = seats is num && seats <= 0;
     final rating = package['average_rating'];
     final isPublished = package['is_published'];
 
@@ -1726,6 +1872,20 @@ class _PackageCard extends StatelessWidget {
               ),
             ],
           ),
+          if (onBook != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: isFull ? null : onBook,
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.how_to_reg_outlined, size: 17),
+                label: Text(isFull ? 'Kuota penuh' : 'Ajukan pendaftaran'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1793,9 +1953,24 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (status.toLowerCase()) {
-      'lengkap' || 'verified' || 'terverifikasi' || 'dibaca' => AppTheme.green,
-      'ditolak' || 'rejected' || 'suspended' => AppTheme.danger,
-      'menunggu verifikasi' || 'pending' || 'baru' => AppTheme.warningText,
+      'lengkap' ||
+      'verified' ||
+      'terverifikasi' ||
+      'dibaca' ||
+      'terkonfirmasi' ||
+      'selesai' => AppTheme.green,
+      'ditolak' ||
+      'rejected' ||
+      'suspended' ||
+      'ditolak travel' ||
+      'dibatalkan' ||
+      'kedaluwarsa' => AppTheme.danger,
+      'menunggu verifikasi' ||
+      'pending' ||
+      'baru' ||
+      'menunggu respons travel' ||
+      'menunggu pembayaran' ||
+      'bukti pembayaran ditinjau' => AppTheme.warningText,
       _ => AppTheme.muted,
     };
     return Container(
@@ -2053,6 +2228,18 @@ String _dateTime(dynamic value) {
   if (parsed == null) return '$value';
   return '${_date(parsed)} · ${parsed.hour.toString().padLeft(2, '0')}:${parsed.minute.toString().padLeft(2, '0')}';
 }
+
+String _orderStatusLabel(dynamic value) => switch (value) {
+  'requested' => 'Menunggu respons Travel',
+  'awaiting_payment' => 'Menunggu pembayaran',
+  'payment_submitted' => 'Bukti pembayaran ditinjau',
+  'confirmed' => 'Terkonfirmasi',
+  'completed' => 'Selesai',
+  'rejected' => 'Ditolak Travel',
+  'cancelled' => 'Dibatalkan',
+  'expired' => 'Kedaluwarsa',
+  _ => _statusLabel(value),
+};
 
 String _paymentStatus(dynamic value) => switch (value) {
   'pending' => 'Menunggu verifikasi',

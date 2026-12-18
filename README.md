@@ -9,7 +9,7 @@
 - **Unduh APK Android**: [safar-android.apk](/downloads/safar-android.apk) (release build, memakai proyek Supabase SAFAR).
 
 > [!NOTE]
-> Aplikasi Android Flutter tersedia pada [`mobile/`](./mobile/) dan dapat diunduh sebagai APK release pada tautan di atas. APK dibangun dengan `--dart-define` proyek Supabase SAFAR aktif, ditandatangani dengan debug key untuk kebutuhan prototipe, dan mencakup role `jamaah`, `travel`, `platform_admin`, serta SAFAR AI. Role verifikator tetap khusus web.
+> Aplikasi Android Flutter tersedia pada [`mobile/`](./mobile/) dan dapat diunduh sebagai APK release pada tautan di atas. APK dibangun dengan `--dart-define` proyek Supabase SAFAR aktif, ditandatangani dengan debug key untuk kebutuhan prototipe, dan mencakup role `jamaah`, `travel`, `platform_admin`, serta SAFAR AI. Role verifikator tetap khusus web. Jamaah dapat mengajukan booking paket dan mengedit profil langsung dari aplikasi Android.
 
 ---
 
@@ -217,9 +217,9 @@ Prototype-manajemen-haji-umroh/
 APK release SAFAR Mobile dapat diunduh langsung dari web:
 
 - **Unduhan**: [`/downloads/safar-android.apk`](/downloads/safar-android.apk) (tautan yang sama tampil di halaman `/login`).
-- **Ukuran**: 54.027.616 byte (± 51,5 MB).
+- **Ukuran**: 54.814.524 byte (± 52,3 MB).
 - **Versi**: `1.0.0+1` (lihat `mobile/pubspec.yaml`).
-- **SHA-256**: `aa8dfb7cae79f74cd5ce8a44c55ee27d0882d806683432ddcc76b7404187900c`.
+- **SHA-256**: `497d792d7b3a44b0c23ef4ee5c94879d90ac43f8358c230b64479fa99fae8ee4`.
 - **Konfigurasi**: dibangun dengan `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` dari proyek Supabase SAFAR aktif (hanya memuat anon/publishable key, bukan service role atau API key provider AI).
 - **Signing**: memakai debug keystore Flutter untuk kebutuhan prototipe, sehingga **belum** layak dipublikasikan di Google Play.
 
@@ -229,10 +229,12 @@ APK release SAFAR Mobile dapat diunduh langsung dari web:
 3. Login memakai akun SAFAR yang sama seperti versi web melalui **Masuk dengan Google** atau email/kata sandi. Tombol mata pada kolom kata sandi dapat digunakan untuk memeriksa sandi yang diketik.
 
 ### Cakupan role mobile
-- `jamaah`: marketplace travel-first, katalog paket publik (RPC `get_public_packages` yang sama dengan web), booking request, dokumen, tagihan/pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
+- `jamaah`: marketplace travel-first, katalog paket publik (RPC `get_public_packages` yang sama dengan web), **booking request paket langsung dari aplikasi** (RPC `create_booking_request`, 1..50 jamaah, data jamaah utama terisi otomatis), **edit profil mandiri** (nama, telepon, dan data administratif jamaah dengan allowlist yang sama dengan web; NIK read-only), daftar pesanan, dokumen, tagihan/pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
 - `travel`: data jamaah, paket, dokumen, pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
 - `platform_admin`: monitoring Travel, pengguna, agregat, notifikasi, dan **SAFAR AI**.
 - `kemenhaj_verifier`: **tidak didukung** di mobile — portal verifikator hanya tersedia di web.
+
+Aksi booking paket dan edit profil jamaah hanya tampil untuk role `jamaah`. Booking request dikirim ke tabel/RPC yang sama dengan web, belum mengunci kursi sampai diterima Travel, dan tetap tunduk pada RLS (`orders` milik sendiri) serta validasi server.
 
 Tampilan mobile memakai palet dan aksen per role yang sama dengan web, navbar atas bergaya navbar web (sapaan pengguna, notifikasi, menu akun), drawer navigasi bergaya sidebar web, serta bottom navigation dengan indikator gradien sesuai role. Tidak diperlukan proyek Supabase baru untuk mobile; aplikasi memakai proyek, Auth, RLS, dan RPC yang sama dengan web.
 
@@ -334,7 +336,7 @@ Proyek ini juga memiliki modul **Machine Learning** pada direktori `ml/` untuk p
 | **Unit Test & Build Frontend (`npm test` & `npm run build`)** | ✅ | ✅ `380/380` test lulus | - | - |
 | **Portal Verifikator Kemenhaj/Kemenag (`/verifier/*`)** | ✅ | ✅ Unit test & build | ✅ Antrean, approve/reject izin, signed URL dokumen (web live) | - |
 | **SAFAR AI read-only (Web + Android)** | ✅ | ✅ Unit test web & Flutter, `flutter analyze` | ✅ Edge Function `safar-assistant` terdeploy | Provider AI eksternal aktif setelah secret diatur |
-| **Aplikasi Android (APK release)** | ✅ | ✅ `flutter analyze` & `flutter test` | ✅ APK release tersedia di `/downloads/safar-android.apk` (Google OAuth + email/kata sandi) | Signing produksi untuk Google Play |
+| **Aplikasi Android (APK release)** | ✅ | ✅ `flutter analyze` & `flutter test` (`32/32` lulus) | ✅ APK release tersedia di `/downloads/safar-android.apk` (Google OAuth + email/kata sandi + booking paket & edit profil Jamaah) | Signing produksi untuk Google Play |
 
 ---
 

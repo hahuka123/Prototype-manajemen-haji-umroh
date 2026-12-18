@@ -42,6 +42,27 @@ paket approved + published. Tidak perlu proyek Supabase baru; aplikasi memakai
 proyek SAFAR yang sama. Bila katalog tampil kosong, periksa RPC
 `get_public_packages` di Supabase Remote dan filter Travel/izin/paket pada data.
 
+## Booking paket & edit profil (Jamaah)
+
+- **Booking paket**: tombol **Ajukan pendaftaran** pada kartu paket membuka form
+  jamaah utama (terisi otomatis dari profil/data jamaah) dan mendukung hingga 50
+  jamaah tambahan. Aplikasi memvalidasi field lokal lalu memanggil RPC
+  `public.create_booking_request(target_package_id, travelers, customer_notes)`
+  dengan hanya field yang diizinkan (`full_name`, `nik`, `passport_number`,
+  `birth_date`, `gender`, `phone`, `address`, `relationship`, `is_primary`).
+  Tombol dinonaktifkan bila `seats_left` habis. Daftar **Pesanan saya** dibaca
+  dari `orders` milik akun sesuai RLS. Booking request belum mengunci kursi
+  sampai diterima Travel.
+- **Edit profil**: tombol **Edit Profil** pada tab Profil hanya tampil untuk
+  role `jamaah`. Aplikasi memperbarui `profiles.full_name` dan
+  `profiles.phone`, lalu data administratif `jamaah` (`phone`, `address`,
+  `passport_number`, `gender`, `birth_date`) bila baris jamaah sudah ada.
+  NIK bersifat permanen/read-only; `role`, `status`, `package_id`,
+  `profile_id`, dan `id` tidak pernah dikirim. Akun yang belum memiliki baris
+  jamaah hanya memperbarui profil akun, dan data kependudukan dilengkapi saat
+  booking pertama. Role `travel` dan `platform_admin` tidak melihat aksi khusus
+  jamaah ini.
+
 Untuk mengaktifkan model AI eksternal, atur secret server `AI_API_KEY`,
 `AI_MODEL`, dan opsional `AI_BASE_URL` pada proyek Supabase (lihat bagian
 SAFAR AI di README utama). API key tidak boleh dimasukkan ke aplikasi/APK.
@@ -54,9 +75,9 @@ APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
 kebutuhan prototipe; bukan untuk publikasi Google Play.
 
 - Build terakhir: 18 Desember 2026, `1.0.0+1`
-- Ukuran: 54.027.616 byte (± 51,5 MB)
-- SHA-256: `aa8dfb7cae79f74cd5ce8a44c55ee27d0882d806683432ddcc76b7404187900c`
-- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
+- Ukuran: 54.814.524 byte (± 52,3 MB)
+- SHA-256: `497d792d7b3a44b0c23ef4ee5c94879d90ac43f8358c230b64479fa99fae8ee4`
+- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, booking paket jamaah via RPC `create_booking_request` + daftar pesanan, edit profil jamaah dengan allowlist web (NIK read-only), SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
 
 Setelah `flutter build apk --release` selesai, salin
 `build/app/outputs/flutter-apk/app-release.apk` ke
@@ -66,9 +87,9 @@ Setelah `flutter build apk --release` selesai, salin
 
 - `lib/core/config`: konfigurasi runtime Supabase
 - `lib/auth`: login, pemulihan sesi, dan validasi profil/role dari `profiles`
-- `lib/data/repositories`: query Supabase dan operasi dokumen/pembayaran
-- `lib/core/validation`: validasi form dan aturan dokumen terverifikasi
-- `lib/pages`: login, shell role, dashboard, dan halaman data
+- `lib/data/repositories`: query Supabase, RPC booking, pembaruan profil, dan operasi dokumen/pembayaran
+- `lib/core/validation`: validasi form, sanitasi payload booking/profil, dan aturan dokumen terverifikasi
+- `lib/pages`: login, shell role, dashboard, halaman data, serta sheet booking paket dan edit profil
 - `lib/navigation`: bootstrap aplikasi dan navigasi role
 - `test`: unit dan widget test lokal
 

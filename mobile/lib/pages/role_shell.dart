@@ -304,6 +304,8 @@ class _RoleShellState extends State<RoleShell> {
                 profile: widget.profile,
                 section: section.title,
                 repository: widget.repository,
+                onProfileUpdated: () =>
+                    widget.authController.retryProfile(),
               ),
         bottomNavigationBar: _SafarBottomNav(
           sections: sections,

@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/validation/booking_payload.dart';
 import '../../core/validation/input_validation.dart';
+import '../../core/validation/profile_payload.dart';
 import 'assistant_repository.dart';
 
 const documentLabels = <String, String>{
@@ -86,7 +88,7 @@ class SafarRepository {
           'summary': const {},
           'items': const [],
           'notice':
-              'Data jamaah belum terhubung. Hubungi Travel untuk bantuan.',
+              'Data jamaah belum terhubung. Buka tab Paket untuk mengajukan booking atau hubungi Travel untuk bantuan.',
         };
       }
       final response = await _client
@@ -236,10 +238,29 @@ class SafarRepository {
       if (notice == null && package.isEmpty && catalog.isEmpty) {
         notice = 'Belum ada paket yang tayang saat ini.';
       }
+      List<Map<String, dynamic>> orders = const [];
+      String? ordersNotice;
+      try {
+        final orderRows = await _client
+            .from('orders')
+            .select(
+              'id, order_number, package_id, travel_id, status, traveler_count, '
+              'unit_price, total_amount, paid_amount, rejection_reason, '
+              'created_at, packages:package_id(name, departure_date, return_date), '
+              'travels:travel_id(name)',
+            )
+            .eq('customer_profile_id', profileId)
+            .order('created_at', ascending: false);
+        orders = _rows(orderRows);
+      } catch (_) {
+        ordersNotice = 'Riwayat pesanan belum dapat dimuat.';
+      }
       return {
         'summary': const {},
         'items': catalog,
         'own_package': package,
+        'orders': orders,
+        'orders_notice': ordersNotice,
         'notice': notice,
       };
     }
@@ -556,6 +577,128 @@ class SafarRepository {
         .select('id, full_name, role, phone, created_at')
         .order('created_at', ascending: false);
     return {'summary': const {}, 'items': _rows(data)};
+  }
+
+  /// Membuat booking request melalui RPC yang sama dengan web.
+  ///
+  /// Mengembalikan JSON hasil RPC berisi `order_id`, `order_number`, `status`,
+  /// `traveler_count`, `unit_price`, `total_amount`, `travel_id`, dan
+  /// `package_id`.
+  Future<Map<String, dynamic>> createBookingRequest({
+    required String packageId,
+    required List<Map<String, dynamic>> travelers,
+    String? customerNotes,
+  }) async {
+    final cleanPackageId = packageId.trim();
+    if (cleanPackageId.isEmpty) {
+      throw ArgumentError('Paket wajib dipilih.');
+    }
+    final sanitizedTravelers = sanitizeBookingTravelers(travelers);
+    final notes = customerNotes?.trim();
+    final response = await _client.rpc(
+      'create_booking_request',
+      params: {
+        'target_package_id': cleanPackageId,
+        'travelers': sanitizedTravelers,
+        'customer_notes': (notes == null || notes.isEmpty) ? null : notes,
+      },
+    );
+    if (response is! Map) {
+      throw StateError('Respons booking request tidak dikenali.');
+    }
+    return Map<String, dynamic>.from(response);
+  }
+
+  /// Memperbarui profil mandiri memakai allowlist yang sama dengan web.
+  ///
+  /// `profiles` hanya menerima `full_name` dan `phone`; data administratif
+  /// `jamaah` hanya diperbarui bila baris jamaah sudah ada dan
+  /// [includeJamaahData] bernilai true. NIK, role, status, dan package_id
+  /// tidak pernah dikirim.
+  Future<String> updateMyProfile({
+    required String fullName,
+    required String phone,
+    String? address,
+    String? passportNumber,
+    String? gender,
+    String? birthDate,
+    bool includeJamaahData = false,
+  }) async {
+    final nameError = InputValidation.fullName(fullName);
+    if (nameError != null) throw ArgumentError(nameError);
+    final phoneError = InputValidation.phoneNumber(phone);
+    if (phoneError != null) throw ArgumentError(phoneError);
+    final birthError = InputValidation.birthDate(birthDate ?? '');
+    if (birthError != null) throw ArgumentError(birthError);
+    if (gender != null && gender.isNotEmpty) {
+      final genderError = InputValidation.gender(gender);
+      if (genderError != null) throw ArgumentError(genderError);
+    }
+
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      throw StateError(
+        'Sesi autentikasi tidak ditemukan atau telah berakhir. Silakan login kembali.',
+      );
+    }
+
+    final payloadInput = <String, dynamic>{
+      'nama_lengkap': fullName,
+      'no_telepon': phone,
+    };
+    if (includeJamaahData) {
+      payloadInput['alamat'] = address ?? '';
+      payloadInput['nomor_paspor'] = passportNumber ?? '';
+      if (gender != null) payloadInput['jenis_kelamin'] = gender;
+      if (birthDate != null) payloadInput['tanggal_lahir'] = birthDate;
+    }
+    final payload = sanitizeProfilePayload(payloadInput);
+
+    dynamic existingJamaah;
+    if (includeJamaahData) {
+      existingJamaah = await _client
+          .from('jamaah')
+          .select('id, profile_id')
+          .eq('profile_id', userId)
+          .maybeSingle();
+    }
+
+    try {
+      await _client
+          .from('profiles')
+          .update(payload.profileData)
+          .eq('id', userId);
+    } on PostgrestException catch (exception) {
+      throw StateError(
+        'Gagal memperbarui profil pengguna: ${exception.message}',
+      );
+    }
+
+    if (existingJamaah is Map &&
+        existingJamaah['id'] != null &&
+        payload.jamaahData.isNotEmpty) {
+      try {
+        await _client
+            .from('jamaah')
+            .update(payload.jamaahData)
+            .eq('id', existingJamaah['id'] as String)
+            .eq('profile_id', userId)
+            .select('id')
+            .single();
+      } on PostgrestException catch (exception) {
+        throw StateError(
+          'Peringatan: Nama profil akun berhasil disimpan, namun data '
+          'administratif jamaah gagal diperbarui: ${exception.message}',
+        );
+      }
+      return 'Profil data jamaah berhasil diperbarui.';
+    }
+
+    if (includeJamaahData) {
+      return 'Profil akun berhasil diperbarui. Data NIK, paspor, dan alamat '
+          'akan dilengkapi saat Anda memesan paket.';
+    }
+    return 'Profil akun berhasil diperbarui.';
   }
 
   Future<void> uploadDocument({
