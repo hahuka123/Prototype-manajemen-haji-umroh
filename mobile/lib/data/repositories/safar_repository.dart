@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/validation/booking_payload.dart';
 import '../../core/validation/input_validation.dart';
+import '../../core/validation/management_payload.dart';
 import '../../core/validation/profile_payload.dart';
 import 'assistant_repository.dart';
 
@@ -207,11 +208,23 @@ class SafarRepository {
     final data = await _client
         .from('jamaah')
         .select(
-          'id, profile_id, phone, status, package_id, profiles:profile_id(full_name), packages:package_id(name, departure_date, return_date)',
+          'id, profile_id, travel_id, nik, passport_number, gender, phone, '
+          'address, birth_date, status, package_id, '
+          'profiles:profile_id(full_name), '
+          'packages:package_id(name, departure_date, return_date)',
         )
         .eq('travel_id', travel['id'] as String)
         .order('created_at', ascending: false);
-    return {'summary': const {}, 'items': _rows(data)};
+    final packages = await _client
+        .from('packages')
+        .select('id, name')
+        .eq('travel_id', travel['id'] as String)
+        .order('departure_date');
+    return {
+      'summary': const {},
+      'items': _rows(data),
+      'packages': _rows(packages),
+    };
   }
 
   Future<Map<String, dynamic>> _loadPackages(
@@ -264,6 +277,17 @@ class SafarRepository {
         'notice': notice,
       };
     }
+    if (role == 'platform_admin') {
+      final data = await _client
+          .from('packages')
+          .select(
+            'id, name, type, price, quota, departure_date, return_date, '
+            'duration, description, is_published, moderation_status, '
+            'travel:travel_id(id, name, slug, verification_status)',
+          )
+          .order('created_at', ascending: false);
+      return {'summary': const {}, 'items': _rows(data)};
+    }
     final travel = await travelForOwner(profileId);
     if (travel == null) {
       return {
@@ -275,7 +299,8 @@ class SafarRepository {
     final data = await _client
         .from('packages')
         .select(
-          'id, name, type, price, quota, departure_date, return_date, duration, is_published',
+          'id, name, type, price, quota, departure_date, return_date, '
+          'duration, description, is_published, moderation_status, category',
         )
         .eq('travel_id', travel['id'] as String)
         .order('departure_date');
@@ -483,7 +508,11 @@ class SafarRepository {
         .inFilter('package_id', packageRows.map((row) => row['id']).toList())
         .order('date')
         .order('time');
-    return {'summary': const {}, 'items': _rows(data)};
+    return {
+      'summary': const {},
+      'items': _rows(data),
+      'packages': packageRows,
+    };
   }
 
   Future<List<Map<String, dynamic>>> _schedulesForPackage(
@@ -520,7 +549,9 @@ class SafarRepository {
     final data = await _client
         .from('travels')
         .select(
-          'id, name, slug, verification_status, address, phone, email, owner_profile_id, created_at',
+          'id, name, slug, verification_status, address, phone, email, '
+          'owner_profile_id, rejection_reason, verified_at, ppiu_number, '
+          'pihk_number, created_at, owner:owner_profile_id(full_name, phone, role)',
         )
         .order('created_at', ascending: false);
     return {'summary': const {}, 'items': _rows(data)};
@@ -577,6 +608,262 @@ class SafarRepository {
         .select('id, full_name, role, phone, created_at')
         .order('created_at', ascending: false);
     return {'summary': const {}, 'items': _rows(data)};
+  }
+
+  Future<Map<String, dynamic>> _ownedTravel(String profileId) async {
+    final travel = await travelForOwner(profileId);
+    if (travel == null) {
+      throw StateError('Profil Travel belum tersedia untuk akun ini.');
+    }
+    return travel;
+  }
+
+  Future<Map<String, dynamic>> _ownedPackage(
+    String travelId,
+    String packageId,
+  ) async {
+    final cleanId = packageId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('Paket tidak valid.');
+    final row = await _client
+        .from('packages')
+        .select('id, travel_id, quota')
+        .eq('id', cleanId)
+        .maybeSingle();
+    if (row == null || row['travel_id'] != travelId) {
+      throw StateError('Paket tidak ditemukan atau bukan milik Travel Anda.');
+    }
+    return Map<String, dynamic>.from(row);
+  }
+
+  Future<List<String>> _ownedPackageIds(String travelId) async {
+    final rows = _rows(
+      await _client.from('packages').select('id').eq('travel_id', travelId),
+    );
+    return rows.map((row) => row['id'] as String).toList();
+  }
+
+  Future<int> _registeredCountForPackage(String packageId) async {
+    final rows = _rows(
+      await _client.from('jamaah').select('id').eq('package_id', packageId),
+    );
+    return rows.length;
+  }
+
+  /// Travel membuat paket baru. `travel_id` selalu diambil dari kepemilikan
+  /// akun, `moderation_status`/`slug` tidak pernah dikirim, dan paket baru
+  /// selalu belum dipublikasikan sampai dimoderasi Platform Admin.
+  Future<String> createPackage({
+    required String profileId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final clean = sanitizePackagePayload(payload, isCreate: true);
+    final travel = await _ownedTravel(profileId);
+    final inserted = await _client
+        .from('packages')
+        .insert({'travel_id': travel['id'], ...clean})
+        .select('id')
+        .single();
+    return inserted['id'] as String;
+  }
+
+  /// Travel memperbarui paketnya memakai allowlist yang sama dengan web.
+  Future<void> updatePackage({
+    required String profileId,
+    required String packageId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final travel = await _ownedTravel(profileId);
+    final owned = await _ownedPackage(travel['id'] as String, packageId);
+    final registered = await _registeredCountForPackage(
+      owned['id'] as String,
+    );
+    final clean = sanitizePackagePayload(
+      payload,
+      registeredCount: registered,
+    );
+    await _client
+        .from('packages')
+        .update(clean)
+        .eq('id', owned['id'] as String)
+        .eq('travel_id', travel['id'] as String)
+        .select('id')
+        .single();
+  }
+
+  /// Menghapus paket hanya jika tidak ada jamaah atau jadwal terkait,
+  /// mengikuti `packageService.delete` dan trigger `protect_package_delete`.
+  Future<void> deletePackage({
+    required String profileId,
+    required String packageId,
+  }) async {
+    final travel = await _ownedTravel(profileId);
+    final owned = await _ownedPackage(travel['id'] as String, packageId);
+    final id = owned['id'] as String;
+    final counts = await Future.wait([
+      _client.from('jamaah').select('id').eq('package_id', id),
+      _client.from('schedules').select('id').eq('package_id', id),
+    ]);
+    final jamaahCount = (counts[0] as List).length;
+    if (jamaahCount > 0) {
+      throw StateError(
+        'Paket tidak dapat dihapus karena masih terhubung dengan $jamaahCount '
+        'data jamaah terdaftar. Pindahkan jamaah ke paket lain terlebih dahulu.',
+      );
+    }
+    final scheduleCount = (counts[1] as List).length;
+    if (scheduleCount > 0) {
+      throw StateError(
+        'Paket tidak dapat dihapus karena masih memiliki $scheduleCount agenda '
+        'kegiatan pada jadwal. Hapus jadwal terkait terlebih dahulu.',
+      );
+    }
+    await _client
+        .from('packages')
+        .delete()
+        .eq('id', id)
+        .eq('travel_id', travel['id'] as String)
+        .select('id')
+        .single();
+  }
+
+  Future<void> createSchedule({
+    required String profileId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final travel = await _ownedTravel(profileId);
+    final allowedIds = await _ownedPackageIds(travel['id'] as String);
+    final clean = sanitizeSchedulePayload(
+      payload,
+      allowedPackageIds: allowedIds,
+    );
+    await _client.from('schedules').insert(clean).select('id').single();
+  }
+
+  Future<void> updateSchedule({
+    required String profileId,
+    required String scheduleId,
+    required Map<String, dynamic> payload,
+  }) async {
+    if (scheduleId.trim().isEmpty) throw ArgumentError('Jadwal tidak valid.');
+    final travel = await _ownedTravel(profileId);
+    final allowedIds = await _ownedPackageIds(travel['id'] as String);
+    final clean = sanitizeSchedulePayload(
+      payload,
+      allowedPackageIds: allowedIds,
+    );
+    await _client
+        .from('schedules')
+        .update(clean)
+        .eq('id', scheduleId.trim())
+        .select('id')
+        .single();
+  }
+
+  Future<void> deleteSchedule({
+    required String profileId,
+    required String scheduleId,
+  }) async {
+    if (scheduleId.trim().isEmpty) throw ArgumentError('Jadwal tidak valid.');
+    await _ownedTravel(profileId);
+    await _client
+        .from('schedules')
+        .delete()
+        .eq('id', scheduleId.trim())
+        .select('id')
+        .single();
+  }
+
+  /// Travel memperbarui data administratif jamaah miliknya. Profil akun dan
+  /// tenant tidak dapat dipindahtangankan; paket tujuan wajib milik Travel.
+  Future<void> updateJamaahByTravel({
+    required String profileId,
+    required String jamaahId,
+    required Map<String, dynamic> payload,
+  }) async {
+    if (jamaahId.trim().isEmpty) throw ArgumentError('Jamaah tidak valid.');
+    final travel = await _ownedTravel(profileId);
+    final clean = sanitizeJamaahManagementPayload(payload);
+    final package = await _client
+        .from('packages')
+        .select('id')
+        .eq('id', clean['package_id'] as String)
+        .eq('travel_id', travel['id'] as String)
+        .maybeSingle();
+    if (package == null) {
+      throw StateError(
+        'Paket tujuan tidak ditemukan atau bukan milik Travel Anda.',
+      );
+    }
+    await _client
+        .from('jamaah')
+        .update(clean)
+        .eq('id', jamaahId.trim())
+        .eq('travel_id', travel['id'] as String)
+        .select('id')
+        .single();
+  }
+
+  Future<void> deleteJamaahByTravel({
+    required String profileId,
+    required String jamaahId,
+  }) async {
+    if (jamaahId.trim().isEmpty) throw ArgumentError('Jamaah tidak valid.');
+    final travel = await _ownedTravel(profileId);
+    await _client
+        .from('jamaah')
+        .delete()
+        .eq('id', jamaahId.trim())
+        .eq('travel_id', travel['id'] as String)
+        .select('id')
+        .single();
+  }
+
+  /// Platform Admin hanya memoderasi publikasi paket (`is_published`).
+  /// Status moderasi/kepemilikan paket tidak diubah dari mobile.
+  Future<void> updatePackagePublication({
+    required String packageId,
+    required bool isPublished,
+  }) async {
+    final cleanId = packageId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('ID Paket tidak valid.');
+    await _client
+        .from('packages')
+        .update({'is_published': isPublished})
+        .eq('id', cleanId)
+        .select('id')
+        .single();
+  }
+
+  /// Platform Admin menangguhkan Travel terverifikasi dengan alasan wajib.
+  /// Tidak ada jalur untuk menetapkan `verified` atau `rejected` dari mobile.
+  Future<void> suspendTravel({
+    required String travelId,
+    required String reason,
+  }) async {
+    final cleanId = travelId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('ID Travel tidak valid.');
+    final travel = await _client
+        .from('travels')
+        .select('id, verification_status')
+        .eq('id', cleanId)
+        .maybeSingle();
+    if (travel == null) {
+      throw StateError('Data Travel tidak ditemukan.');
+    }
+    final validation = validateSuspendTravel(
+      travel['verification_status'] as String?,
+      reason,
+    );
+    if (validation != null) throw StateError(validation);
+    await _client
+        .from('travels')
+        .update({
+          'verification_status': 'suspended',
+          'rejection_reason': reason.trim(),
+        })
+        .eq('id', cleanId)
+        .select('id')
+        .single();
   }
 
   /// Membuat booking request melalui RPC yang sama dengan web.

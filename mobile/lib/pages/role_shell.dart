@@ -50,6 +50,7 @@ class _RoleShellState extends State<RoleShell> {
   static const _platformSections = [
     _Section('Beranda', Icons.home_outlined),
     _Section('Travel', Icons.apartment_outlined),
+    _Section('Paket', Icons.card_travel_outlined),
     _Section('Pengguna', Icons.people_outline),
     _Section('SAFAR AI', Icons.auto_awesome_outlined),
   ];
@@ -58,7 +59,7 @@ class _RoleShellState extends State<RoleShell> {
   static const _primaryTitles = <String, List<String>>{
     'jamaah': ['Beranda', 'Paket', 'Dokumen', 'Profil', 'SAFAR AI'],
     'travel': ['Beranda', 'Jamaah', 'Dokumen', 'Paket', 'Pembayaran'],
-    'platform_admin': ['Beranda', 'Travel', 'Pengguna', 'SAFAR AI'],
+    'platform_admin': ['Beranda', 'Travel', 'Paket', 'Pengguna', 'SAFAR AI'],
   };
 
   List<_Section> get _sections => switch (widget.profile['role']) {

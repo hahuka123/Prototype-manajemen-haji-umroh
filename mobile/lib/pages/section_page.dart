@@ -7,8 +7,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/error_message.dart';
 import '../core/theme/app_theme.dart';
 import '../core/validation/input_validation.dart';
+import '../core/validation/management_payload.dart';
 import '../data/repositories/safar_repository.dart';
 import 'booking_sheet.dart';
+import 'management_sheets.dart';
 import 'profile_editor_sheet.dart';
 
 class SectionPage extends StatefulWidget {
@@ -135,6 +137,12 @@ class _SectionPageState extends State<SectionPage> {
               else if (widget.section == 'Tagihan' ||
                   widget.section == 'Pembayaran')
                 _buildPayments(summary, items, _rows(data['terms']))
+              else if (widget.section == 'Jadwal' &&
+                  widget.role == 'travel')
+                _buildTravelSchedules(data, items)
+              else if (widget.section == 'Jamaah' &&
+                  widget.role == 'travel')
+                _buildJamaahManagement(data, items)
               else
                 _buildItems(items),
             ],
@@ -160,10 +168,13 @@ class _SectionPageState extends State<SectionPage> {
 
   String get _subtitle => switch (widget.section) {
     'Beranda' => widget.profile['full_name'] as String? ?? 'Selamat datang',
-    'Paket' =>
-      widget.role == 'jamaah'
-          ? 'Paket terdaftar, pesanan, dan katalog Travel terverifikasi.'
-          : 'Daftar paket perjalanan Travel Anda.',
+    'Paket' => switch (widget.role) {
+      'jamaah' =>
+        'Paket terdaftar, pesanan, dan katalog Travel terverifikasi.',
+      'travel' => 'Kelola paket perjalanan Travel Anda.',
+      'platform_admin' => 'Moderasi publikasi paket lintas Travel.',
+      _ => 'Informasi paket perjalanan.',
+    },
     'Profil' => 'Kelola informasi akun dan data jamaah Anda.',
     'Dokumen' =>
       widget.role == 'jamaah'
@@ -172,6 +183,13 @@ class _SectionPageState extends State<SectionPage> {
     'Tagihan' ||
     'Pembayaran' => 'Pembayaran baru dianggap sah setelah diverifikasi Travel.',
     'Notifikasi' => 'Pemberitahuan terkait akun dan perjalanan Anda.',
+    'Jamaah' => widget.role == 'travel'
+        ? 'Kelola data administratif jamaah terdaftar.'
+        : 'Informasi jamaah dari akun SAFAR yang terhubung.',
+    'Jadwal' => widget.role == 'travel'
+        ? 'Kelola agenda kegiatan paket perjalanan Anda.'
+        : 'Informasi jadwal perjalanan dari akun SAFAR yang terhubung.',
+    'Travel' => 'Pantau Travel dan kelola penangguhan bila diperlukan.',
     _ => 'Informasi dari akun SAFAR yang terhubung.',
   };
 
@@ -377,6 +395,10 @@ class _SectionPageState extends State<SectionPage> {
     Map<String, dynamic> data,
     List<Map<String, dynamic>> items,
   ) {
+    if (widget.role == 'travel') return _buildTravelPackages(items);
+    if (widget.role == 'platform_admin') {
+      return _buildPlatformPackages(items);
+    }
     if (widget.role != 'jamaah') return _buildItems(items);
 
     final own = Map<String, dynamic>.from(
@@ -453,6 +475,355 @@ class _SectionPageState extends State<SectionPage> {
       title: package['name'] as String? ?? 'Paket perjalanan',
       subtitle: subtitle,
       status: _orderStatusLabel(order['status']),
+    );
+  }
+
+  Widget _buildTravelPackages(List<Map<String, dynamic>> items) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: _SectionTitle('Paket Travel')),
+            FilledButton.icon(
+              onPressed: () => _openPackageEditor(),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('Tambah paket'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const _Notice(
+          message:
+              'Paket baru berstatus moderasi draft dan belum tampil di katalog '
+              'publik. Publikasi diatur Platform Admin setelah Travel '
+              'terverifikasi dan izin valid.',
+        ),
+        const SizedBox(height: 12),
+        if (items.isEmpty)
+          const _EmptyCard(
+            message: 'Belum ada paket. Tambahkan paket perjalanan pertama Anda.',
+          )
+        else
+          ...items.map(_travelPackageCard),
+        const SizedBox(height: 8),
+        const Text(
+          'Ketuk kartu paket untuk mengubah data. Penghapusan paket ditolak '
+          'bila masih ada jamaah atau jadwal terkait.',
+          style: TextStyle(color: AppTheme.muted, fontSize: 11.5, height: 1.45),
+        ),
+      ],
+    );
+  }
+
+  Widget _travelPackageCard(Map<String, dynamic> package) {
+    final isPublished = package['is_published'] == true;
+    final moderation = package['moderation_status']?.toString();
+    final quota = package['quota'];
+    final subtitle =
+        '${package['type'] ?? 'Paket'} · ${_rupiah(package['price'])}\n'
+        'Berangkat ${_date(package['departure_date'])} · Pulang ${_date(package['return_date'])}\n'
+        'Kuota ${quota ?? 'Tidak dibatasi'} · Durasi ${package['duration'] ?? '-'} hari'
+        '${moderation == null || moderation.isEmpty ? '' : '\nModerasi: $moderation'}';
+    return _DataCard(
+      icon: Icons.flight_outlined,
+      title: package['name'] as String? ?? 'Paket perjalanan',
+      subtitle: subtitle,
+      status: isPublished ? 'Dipublikasikan' : 'Belum dipublikasikan',
+      onTap: () => _openPackageEditor(package),
+      trailing: IconButton(
+        tooltip: 'Hapus paket',
+        onPressed: () => _deletePackage(package),
+        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+      ),
+    );
+  }
+
+  Widget _buildPlatformPackages(List<Map<String, dynamic>> items) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle('Moderasi paket'),
+        const _Notice(
+          message:
+              'Platform Admin memoderasi status publikasi paket. Paket hanya '
+              'tampil di katalog publik bila sudah approved, dipublikasikan, '
+              'Travel verified, dan izin valid.',
+        ),
+        const SizedBox(height: 12),
+        if (items.isEmpty)
+          const _EmptyCard(message: 'Belum ada paket untuk dimoderasi.')
+        else
+          ...items.map(_platformPackageCard),
+      ],
+    );
+  }
+
+  Widget _platformPackageCard(Map<String, dynamic> package) {
+    final travel = _asMap(package['travel']);
+    final isPublished = package['is_published'] == true;
+    final subtitle =
+        '${travel['name'] ?? 'Travel tidak tersedia'} · ${package['type'] ?? '-'}\n'
+        '${_rupiah(package['price'])} · Berangkat ${_date(package['departure_date'])} · Pulang ${_date(package['return_date'])}\n'
+        'Kuota ${package['quota'] ?? '-'} · Moderasi: ${package['moderation_status'] ?? '-'} · '
+        'Travel: ${travel['verification_status'] ?? '-'}';
+    return _DataCard(
+      icon: Icons.inventory_2_outlined,
+      title: package['name'] as String? ?? 'Paket perjalanan',
+      subtitle: subtitle,
+      status: isPublished ? 'Dipublikasikan' : 'Belum dipublikasikan',
+      trailing: TextButton(
+        onPressed: () => _togglePackagePublication(package),
+        child: Text(isPublished ? 'Sembunyikan' : 'Publikasikan'),
+      ),
+    );
+  }
+
+  Widget _buildTravelSchedules(
+    Map<String, dynamic> data,
+    List<Map<String, dynamic>> items,
+  ) {
+    final packages = _rows(data['packages']);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: _SectionTitle('Jadwal kegiatan')),
+            FilledButton.icon(
+              onPressed: packages.isEmpty
+                  ? null
+                  : () => _openScheduleEditor(packages),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('Tambah jadwal'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        if (packages.isEmpty) ...[
+          const _Notice(
+            message:
+                'Buat paket perjalanan terlebih dahulu sebelum menambahkan jadwal.',
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (items.isEmpty)
+          const _EmptyCard(message: 'Belum ada jadwal kegiatan.')
+        else
+          ...items.map((item) => _travelScheduleCard(item, packages)),
+      ],
+    );
+  }
+
+  Widget _travelScheduleCard(
+    Map<String, dynamic> item,
+    List<Map<String, dynamic>> packages,
+  ) {
+    final package = _asMap(item['packages']);
+    final description = item['description']?.toString().trim();
+    final subtitle =
+        '${_date(item['date'])} · ${_timeLabel(item['time'])}\n'
+        '${package['name'] ?? 'Paket'} · ${item['location'] ?? '-'}'
+        '${description == null || description.isEmpty ? '' : '\n$description'}';
+    return _DataCard(
+      icon: Icons.event_note_outlined,
+      title: item['activity'] as String? ?? 'Agenda perjalanan',
+      subtitle: subtitle,
+      onTap: () => _openScheduleEditor(packages, schedule: item),
+      trailing: IconButton(
+        tooltip: 'Hapus jadwal',
+        onPressed: () => _deleteSchedule(item),
+        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+      ),
+    );
+  }
+
+  Widget _buildJamaahManagement(
+    Map<String, dynamic> data,
+    List<Map<String, dynamic>> items,
+  ) {
+    final packages = _rows(data['packages']);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle('Jamaah terdaftar'),
+        const _Notice(
+          message:
+              'Kelola data administratif, paket, dan status jamaah terdaftar. '
+              'Penambahan akun jamaah baru dilakukan melalui portal web SAFAR.',
+        ),
+        const SizedBox(height: 12),
+        if (items.isEmpty)
+          const _EmptyCard(message: 'Belum ada jamaah terdaftar.')
+        else
+          ...items.map((item) => _jamaahManagementCard(item, packages)),
+      ],
+    );
+  }
+
+  Widget _jamaahManagementCard(
+    Map<String, dynamic> jamaah,
+    List<Map<String, dynamic>> packages,
+  ) {
+    final profiles = _asMap(jamaah['profiles']);
+    final package = _asMap(jamaah['packages']);
+    final subtitle =
+        'NIK ${jamaah['nik'] ?? '-'} · ${jamaah['phone'] ?? '-'}\n'
+        '${package['name'] ?? 'Paket belum dipilih'} · ${_date(package['departure_date'])}';
+    return _DataCard(
+      icon: Icons.person_outline,
+      title: profiles['full_name'] as String? ?? 'Jamaah',
+      subtitle: subtitle,
+      status: _statusLabel(jamaah['status']),
+      onTap: packages.isEmpty
+          ? () => _showMessage(
+              'Belum ada paket Travel yang dapat dipilih untuk jamaah.',
+            )
+          : () => _openJamaahEditor(jamaah, packages),
+      trailing: IconButton(
+        tooltip: 'Hapus jamaah',
+        onPressed: () => _deleteJamaah(jamaah),
+        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+      ),
+    );
+  }
+
+  Future<void> _openPackageEditor([Map<String, dynamic>? package]) async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => PackageEditorSheet(
+        repository: widget.repository,
+        profileId: widget.profile['id'] as String,
+        packageData: package,
+      ),
+    );
+    if (message == null || !mounted) return;
+    _showMessage(message);
+    _reload();
+  }
+
+  Future<void> _deletePackage(Map<String, dynamic> package) async {
+    final name = package['name'] ?? 'Paket';
+    final confirmed = await _confirm(
+      'Apakah Anda yakin ingin menghapus paket "$name"? Pastikan tidak ada '
+      'jamaah atau jadwal yang terikat.',
+    );
+    if (!confirmed || !mounted) return;
+    await _runAction(
+      () => widget.repository.deletePackage(
+        profileId: widget.profile['id'] as String,
+        packageId: package['id'] as String,
+      ),
+      'Paket berhasil dihapus.',
+    );
+  }
+
+  Future<void> _togglePackagePublication(Map<String, dynamic> package) async {
+    final nextPublished = package['is_published'] != true;
+    final verb = nextPublished ? 'mempublikasikan' : 'menyembunyikan';
+    final confirmed = await _confirm(
+      'Apakah Anda yakin ingin $verb paket "${package['name'] ?? ''}"?',
+    );
+    if (!confirmed || !mounted) return;
+    await _runAction(
+      () => widget.repository.updatePackagePublication(
+        packageId: package['id'] as String,
+        isPublished: nextPublished,
+      ),
+      nextPublished
+          ? 'Paket berhasil dipublikasikan.'
+          : 'Paket berhasil disembunyikan.',
+    );
+  }
+
+  Future<void> _openScheduleEditor(
+    List<Map<String, dynamic>> packages, {
+    Map<String, dynamic>? schedule,
+  }) async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => ScheduleEditorSheet(
+        repository: widget.repository,
+        profileId: widget.profile['id'] as String,
+        packages: packages,
+        scheduleData: schedule,
+      ),
+    );
+    if (message == null || !mounted) return;
+    _showMessage(message);
+    _reload();
+  }
+
+  Future<void> _deleteSchedule(Map<String, dynamic> schedule) async {
+    final confirmed = await _confirm(
+      'Hapus jadwal "${schedule['activity'] ?? 'kegiatan'}"?',
+    );
+    if (!confirmed || !mounted) return;
+    await _runAction(
+      () => widget.repository.deleteSchedule(
+        profileId: widget.profile['id'] as String,
+        scheduleId: schedule['id'] as String,
+      ),
+      'Jadwal berhasil dihapus.',
+    );
+  }
+
+  Future<void> _openJamaahEditor(
+    Map<String, dynamic> jamaah,
+    List<Map<String, dynamic>> packages,
+  ) async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => JamaahManagementSheet(
+        repository: widget.repository,
+        profileId: widget.profile['id'] as String,
+        jamaah: jamaah,
+        packages: packages,
+      ),
+    );
+    if (message == null || !mounted) return;
+    _showMessage(message);
+    _reload();
+  }
+
+  Future<void> _deleteJamaah(Map<String, dynamic> jamaah) async {
+    final profiles = _asMap(jamaah['profiles']);
+    final name = profiles['full_name'] ?? 'Jamaah';
+    final confirmed = await _confirm(
+      'Apakah Anda yakin ingin menghapus data jamaah "$name"? Tindakan ini '
+      'tidak dapat dibatalkan.',
+    );
+    if (!confirmed || !mounted) return;
+    await _runAction(
+      () => widget.repository.deleteJamaahByTravel(
+        profileId: widget.profile['id'] as String,
+        jamaahId: jamaah['id'] as String,
+      ),
+      'Data jamaah berhasil dihapus.',
     );
   }
 
@@ -706,13 +1077,23 @@ class _SectionPageState extends State<SectionPage> {
           );
         }
         if (widget.section == 'Travel') {
+          final reason = item['rejection_reason']?.toString().trim();
+          final status = item['verification_status'] as String?;
           return _DataCard(
             icon: Icons.apartment_outlined,
             title: item['name'] as String? ?? 'Travel',
             subtitle:
-                '${item['address'] ?? 'Alamat belum tersedia'}\n${item['phone'] ?? ''}',
-            status: _statusLabel(item['verification_status']),
+                '${item['address'] ?? 'Alamat belum tersedia'}\n${item['phone'] ?? ''}'
+                '${reason == null || reason.isEmpty ? '' : '\nCatatan: $reason'}',
+            status: _statusLabel(status),
             onTap: () => _showTravelDetail(item),
+            trailing:
+                widget.role == 'platform_admin' && status == 'verified'
+                ? TextButton(
+                    onPressed: () => _suspendTravel(item),
+                    child: const Text('Tangguhkan'),
+                  )
+                : null,
           );
         }
         if (widget.section == 'Pengguna') {
@@ -1162,62 +1543,20 @@ class _SectionPageState extends State<SectionPage> {
     reference.dispose();
   }
 
-  Future<String?> _askReason(String title) async {
-    final controller = TextEditingController();
-    String? error;
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(title),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: controller,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Catatan wajib diisi',
-                ),
-              ),
-              if (error case final errorMessage?)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      errorMessage,
-                      style: const TextStyle(color: AppTheme.danger),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final validation = InputValidation.rejectionReason(
-                  controller.text,
-                );
-                if (validation != null) {
-                  setDialogState(() => error = validation);
-                  return;
-                }
-                Navigator.pop(dialogContext, controller.text.trim());
-              },
-              child: const Text('Lanjutkan'),
-            ),
-          ],
-        ),
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
+  Future<String?> _askReason(
+    String title, {
+    String label = 'Catatan wajib diisi',
+    String confirmLabel = 'Lanjutkan',
+    String emptyError = 'Alasan penolakan wajib diisi.',
+  }) => showDialog<String>(
+    context: context,
+    builder: (_) => _ReasonDialog(
+      title: title,
+      label: label,
+      confirmLabel: confirmLabel,
+      emptyError: emptyError,
+    ),
+  );
 
   Future<bool> _confirm(String message) async =>
       await showDialog<bool>(
@@ -1238,6 +1577,35 @@ class _SectionPageState extends State<SectionPage> {
       ) ??
       false;
 
+  Future<void> _suspendTravel(Map<String, dynamic> travel) async {
+    final status = travel['verification_status'] as String?;
+    if (status != 'verified') {
+      _showMessage(
+        'Penangguhan hanya diizinkan untuk Travel berstatus verified.',
+      );
+      return;
+    }
+    final reason = await _askReason(
+      'Tangguhkan Travel',
+      label: 'Alasan penangguhan wajib diisi',
+      confirmLabel: 'Tangguhkan',
+      emptyError: 'Alasan penangguhan wajib diisi.',
+    );
+    if (reason == null || !mounted) return;
+    final validation = validateSuspendTravel(status, reason);
+    if (validation != null) {
+      _showMessage(validation);
+      return;
+    }
+    await _runAction(
+      () => widget.repository.suspendTravel(
+        travelId: travel['id'] as String,
+        reason: reason,
+      ),
+      'Travel berhasil ditangguhkan.',
+    );
+  }
+
   void _showTravelDetail(Map<String, dynamic> travel) {
     final summaryFuture = widget.repository.loadTravelOperationalSummary(
       travel['id'] as String,
@@ -1245,10 +1613,13 @@ class _SectionPageState extends State<SectionPage> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => FutureBuilder<Map<String, dynamic>>(
+      builder: (sheetContext) => FutureBuilder<Map<String, dynamic>>(
         future: summaryFuture,
         builder: (context, snapshot) {
           final summary = snapshot.data ?? const <String, dynamic>{};
+          final owner = _asMap(travel['owner']);
+          final reason = travel['rejection_reason']?.toString().trim();
+          final status = travel['verification_status'] as String?;
           final content = snapshot.hasError
               ? Text('Ringkasan operasional gagal dimuat: ${snapshot.error}')
               : snapshot.connectionState == ConnectionState.waiting
@@ -1256,12 +1627,19 @@ class _SectionPageState extends State<SectionPage> {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Status: ${_statusLabel(travel['verification_status'])}',
-                    ),
+                    Text('Status: ${_statusLabel(status)}'),
                     Text('Alamat: ${travel['address'] ?? '-'}'),
                     Text('Telepon: ${travel['phone'] ?? '-'}'),
                     Text('Email: ${travel['email'] ?? '-'}'),
+                    if (owner['full_name'] != null)
+                      Text('Pemilik: ${owner['full_name']}'),
+                    if (reason != null && reason.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Catatan verifikasi terakhir: $reason',
+                        style: const TextStyle(color: AppTheme.danger),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
@@ -1280,10 +1658,35 @@ class _SectionPageState extends State<SectionPage> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Tindakan pengelolaan dan perubahan status Travel tidak tersedia pada aplikasi mobile.',
-                      style: TextStyle(color: AppTheme.muted, fontSize: 12),
-                    ),
+                    if (widget.role == 'platform_admin' &&
+                        status == 'verified') ...[
+                      const Text(
+                        'Platform Admin dapat menangguhkan Travel terverifikasi '
+                        'dengan alasan wajib.',
+                        style: TextStyle(color: AppTheme.muted, fontSize: 12),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            _suspendTravel(travel);
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.danger,
+                          ),
+                          icon: const Icon(Icons.gpp_maybe_outlined, size: 18),
+                          label: const Text('Tangguhkan Travel'),
+                        ),
+                      ),
+                    ] else
+                      const Text(
+                        'Verifikasi dan penolakan izin dilakukan akun '
+                        'Kemenhaj/Kemenag. Penangguhan hanya tersedia untuk '
+                        'Travel berstatus verified.',
+                        style: TextStyle(color: AppTheme.muted, fontSize: 12),
+                      ),
                   ],
                 );
           return Padding(
@@ -2183,9 +2586,91 @@ class _StateMessage extends StatelessWidget {
   }
 }
 
+class _ReasonDialog extends StatefulWidget {
+  const _ReasonDialog({
+    required this.title,
+    required this.label,
+    required this.confirmLabel,
+    required this.emptyError,
+  });
+
+  final String title;
+  final String label;
+  final String confirmLabel;
+  final String emptyError;
+
+  @override
+  State<_ReasonDialog> createState() => _ReasonDialogState();
+}
+
+class _ReasonDialogState extends State<_ReasonDialog> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final validation = _controller.text.trim().isEmpty
+        ? widget.emptyError
+        : InputValidation.rejectionReason(_controller.text);
+    if (validation != null) {
+      setState(() => _error = validation);
+      return;
+    }
+    Navigator.pop(context, _controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _controller,
+          maxLines: 3,
+          decoration: InputDecoration(labelText: widget.label),
+        ),
+        if (_error case final errorMessage?)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                errorMessage,
+                style: const TextStyle(color: AppTheme.danger),
+              ),
+            ),
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(onPressed: _submit, child: Text(widget.confirmLabel)),
+    ],
+  );
+}
+
 List<Map<String, dynamic>> _rows(dynamic value) {
   if (value is! List) return const [];
   return value.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+}
+
+Map<String, dynamic> _asMap(dynamic value) =>
+    value is Map ? Map<String, dynamic>.from(value) : const <String, dynamic>{};
+
+String _timeLabel(dynamic value) {
+  final parsed = DateTime.tryParse('$value');
+  if (parsed == null) return value?.toString() ?? '-';
+  return '${parsed.hour.toString().padLeft(2, '0')}:'
+      '${parsed.minute.toString().padLeft(2, '0')}';
 }
 
 num _number(dynamic value) =>
