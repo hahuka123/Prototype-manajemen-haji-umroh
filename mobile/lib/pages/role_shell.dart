@@ -26,6 +26,8 @@ class _RoleShellState extends State<RoleShell> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final AssistantSession _assistantSession = AssistantSession();
   int _selectedIndex = 0;
+  int _unreadNotifications = 0;
+  int _unreadRequest = 0;
 
   static const _jamaahSections = [
     _Section('Beranda', Icons.home_outlined),
@@ -88,6 +90,55 @@ class _RoleShellState extends State<RoleShell> {
   String get _fullName =>
       widget.profile['full_name'] as String? ?? 'Pengguna SAFAR';
 
+  @override
+  void initState() {
+    super.initState();
+    _refreshUnreadNotifications();
+  }
+
+  @override
+  void didUpdateWidget(covariant RoleShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profile['id'] != widget.profile['id'] ||
+        oldWidget.profile['role'] != widget.profile['role']) {
+      _unreadNotifications = 0;
+      _refreshUnreadNotifications();
+    }
+  }
+
+  /// Memuat jumlah notifikasi belum dibaca untuk badge lonceng AppBar.
+  /// Kegagalan jaringan/RLS diabaikan agar navigasi tetap berjalan (badge 0).
+  Future<void> _refreshUnreadNotifications() async {
+    final profileId = widget.profile['id'];
+    if (profileId is! String || profileId.isEmpty) {
+      if (mounted && _unreadNotifications != 0) {
+        setState(() => _unreadNotifications = 0);
+      }
+      return;
+    }
+    final role = _role;
+    final request = ++_unreadRequest;
+    try {
+      final count = await widget.repository.unreadNotificationCount(
+        role,
+        profileId,
+      );
+      if (!mounted ||
+          request != _unreadRequest ||
+          profileId != widget.profile['id']) {
+        return;
+      }
+      setState(() => _unreadNotifications = count);
+    } catch (_) {
+      if (!mounted ||
+          request != _unreadRequest ||
+          profileId != widget.profile['id']) {
+        return;
+      }
+      setState(() => _unreadNotifications = 0);
+    }
+  }
+
   String get _initials => _initialsOf(_fullName);
 
   int get _profileIndex =>
@@ -118,6 +169,7 @@ class _RoleShellState extends State<RoleShell> {
   void _selectSection(int index) {
     if (index == _selectedIndex) return;
     setState(() => _selectedIndex = index);
+    _refreshUnreadNotifications();
   }
 
   Future<void> _signOut() async {
@@ -194,7 +246,48 @@ class _RoleShellState extends State<RoleShell> {
               IconButton(
                 tooltip: 'Notifikasi',
                 onPressed: () => _selectSection(index),
-                icon: const Icon(Icons.notifications_none_rounded, size: 22),
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(Icons.notifications_none_rounded, size: 22),
+                    if (_unreadNotifications > 0)
+                      Positioned(
+                        right: -7,
+                        top: -6,
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minWidth: 18,
+                            minHeight: 18,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xffdc2626),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white, width: 2),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x73dc2626),
+                                blurRadius: 6,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            _unreadNotifications > 99
+                                ? '99+'
+                                : '$_unreadNotifications',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             PopupMenuButton<String>(
               tooltip: 'Menu akun',
@@ -307,6 +400,7 @@ class _RoleShellState extends State<RoleShell> {
                 repository: widget.repository,
                 onProfileUpdated: () =>
                     widget.authController.retryProfile(),
+                onNotificationsChanged: _refreshUnreadNotifications,
               ),
         bottomNavigationBar: _SafarBottomNav(
           sections: sections,

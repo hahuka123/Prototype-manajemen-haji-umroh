@@ -17,6 +17,34 @@ const documentLabels = <String, String>{
   'kesehatan': 'Dokumen Kesehatan',
 };
 
+/// Tipe notifikasi operasional Travel/Admin yang tidak boleh tampil di portal
+/// jamaah, walaupun satu profil juga terhubung sebagai pemilik Travel.
+const adminNotificationTypes = <String>{
+  'admin_new_payment',
+  'admin_new_document',
+};
+
+/// Menyaring notifikasi sesuai peran portal, sama seperti `filterNotificationsForRole`
+/// pada web SAFAR. Tanpa penyaringan, notifikasi admin milik profil campuran
+/// dapat muncul di kotak masuk jamaah.
+List<Map<String, dynamic>> filterNotificationsForRole(
+  String role,
+  List<Map<String, dynamic>> items,
+) {
+  if (role != 'jamaah') return items;
+  return items
+      .where((item) => !adminNotificationTypes.contains(item['type']))
+      .toList();
+}
+
+/// Menghitung notifikasi belum dibaca dengan penyaringan peran yang sama.
+int unreadNotificationCountForRole(
+  String role,
+  List<Map<String, dynamic>> items,
+) => filterNotificationsForRole(role, items)
+    .where((item) => item['is_read'] != true)
+    .length;
+
 class SafarRepository {
   SafarRepository(this._client);
 
@@ -68,7 +96,7 @@ class SafarRepository {
       case 'Jadwal':
         return _loadSchedules(role, profileId);
       case 'Notifikasi':
-        return _loadNotifications(profileId);
+        return _loadNotifications(role, profileId);
       case 'Travel':
         return _loadTravels();
       case 'Pengguna':
@@ -528,13 +556,27 @@ class SafarRepository {
     return _rows(data);
   }
 
-  Future<Map<String, dynamic>> _loadNotifications(String profileId) async {
+  Future<Map<String, dynamic>> _loadNotifications(
+    String role,
+    String profileId,
+  ) async {
     final data = await _client
         .from('notifications')
         .select('id, type, title, message, is_read, created_at')
         .eq('profile_id', profileId)
         .order('created_at', ascending: false);
-    return {'summary': const {}, 'items': _rows(data)};
+    return {
+      'summary': const {},
+      'items': filterNotificationsForRole(role, _rows(data)),
+    };
+  }
+
+  /// Jumlah notifikasi belum terbaca untuk badge lonceng di AppBar.
+  /// Memakai `loadSection` agar mengikuti jalur data dan penyaringan peran yang
+  /// sama dengan halaman Notifikasi (termasuk saat diuji dengan repository palsu).
+  Future<int> unreadNotificationCount(String role, String profileId) async {
+    final data = await loadSection(role, 'Notifikasi', profileId);
+    return unreadNotificationCountForRole(role, _rows(data['items']));
   }
 
   Future<List<String>> _jamaahIdsForTravel(String travelId) async {

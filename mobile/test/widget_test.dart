@@ -103,7 +103,7 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.flight_outlined));
       await tester.pumpAndSettle();
-      expect(find.text('Paket perjalanan'), findsOneWidget);
+      expect(find.text('Paket Perjalanan'), findsOneWidget);
       expect(find.text('Daftar Travel'), findsNothing);
     },
   );
@@ -262,7 +262,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.person_outline));
     await tester.pumpAndSettle();
 
-    expect(find.text('Profil saya'), findsOneWidget);
+    expect(find.text('Profil Saya'), findsOneWidget);
     expect(find.text('Edit Profil'), findsOneWidget);
     expect(find.textContaining('NIK: 3201123456780001'), findsOneWidget);
 

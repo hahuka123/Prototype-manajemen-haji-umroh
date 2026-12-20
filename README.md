@@ -217,9 +217,9 @@ Prototype-manajemen-haji-umroh/
 APK release SAFAR Mobile dapat diunduh langsung dari web:
 
 - **Unduhan**: [`/downloads/safar-android.apk`](/downloads/safar-android.apk) (tautan yang sama tampil di halaman `/login`).
-- **Ukuran**: 56.092.908 byte (± 53,5 MB).
+- **Ukuran**: 56.191.312 byte (± 53,6 MB).
 - **Versi**: `1.0.0+1` (lihat `mobile/pubspec.yaml`).
-- **SHA-256**: `419856e782b82a3fc1c1a5f569c980e755f76dcc7061e0b4f44999ce55535adf`.
+- **SHA-256**: `a7adfa677016179fd50f22fbc20ecc80fc9092dd15d52548ef43f42f42894ae2`.
 - **Konfigurasi**: dibangun dengan `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` dari proyek Supabase SAFAR aktif (hanya memuat anon/publishable key, bukan service role atau API key provider AI).
 - **Signing**: memakai debug keystore Flutter untuk kebutuhan prototipe, sehingga **belum** layak dipublikasikan di Google Play.
 
@@ -229,14 +229,14 @@ APK release SAFAR Mobile dapat diunduh langsung dari web:
 3. Login memakai akun SAFAR yang sama seperti versi web melalui **Masuk dengan Google** atau email/kata sandi. Tombol mata pada kolom kata sandi dapat digunakan untuk memeriksa sandi yang diketik.
 
 ### Cakupan role mobile
-- `jamaah`: marketplace travel-first, katalog paket publik (RPC `get_public_packages` yang sama dengan web), **booking request paket langsung dari aplikasi** (RPC `create_booking_request`, 1..50 jamaah, data jamaah utama terisi otomatis), **edit profil mandiri** (nama, telepon, dan data administratif jamaah dengan allowlist yang sama dengan web; NIK read-only), daftar pesanan, dokumen, tagihan/pembayaran, jadwal, notifikasi, dan **SAFAR AI**.
+- `jamaah`: marketplace travel-first, katalog paket publik (RPC `get_public_packages` yang sama dengan web), **booking request paket langsung dari aplikasi** (RPC `create_booking_request`, 1..50 jamaah, data jamaah utama terisi otomatis), **edit profil mandiri** (nama, telepon, dan data administratif jamaah dengan allowlist yang sama dengan web; NIK read-only), daftar pesanan, dokumen, tagihan/pembayaran, jadwal, **notifikasi dengan badge unread, filter peran, dan Semua dibaca**, serta **SAFAR AI**.
 - `travel`: **kelola paket** (tambah, edit, hapus dengan validasi dan allowlist yang sama dengan web; `travel_id` selalu dari pemilik akun, paket baru berstatus moderasi `draft` dan belum tampil publik), **kelola jadwal** (tambah, edit, hapus dengan normalisasi waktu `HH:MM:00` dan verifikasi paket milik tenant), **kelola data jamaah** (edit data administratif/paket/status dan hapus; tambah akun jamaah baru tetap melalui web), dokumen, pembayaran, notifikasi, dan **SAFAR AI**.
 - `platform_admin`: monitoring Travel, **moderasi publikasi paket** melalui tab **Paket** (toggle `is_published`), **penangguhan Travel terverifikasi** dengan alasan wajib, pengguna, agregat, notifikasi, dan **SAFAR AI**. Platform Admin tidak dapat menetapkan `verified`/`rejected`; verifikasi dan penolakan izin tetap wewenang akun Kemenhaj/Kemenag.
 - `kemenhaj_verifier`: **tidak didukung** di mobile — portal verifikator hanya tersedia di web.
 
 Aksi booking paket dan edit profil jamaah hanya tampil untuk role `jamaah`. Booking request dikirim ke tabel/RPC yang sama dengan web, belum mengunci kursi sampai diterima Travel, dan tetap tunduk pada RLS (`orders` milik sendiri) serta validasi server. Seluruh aksi pengelolaan mobile mengikuti RLS dan trigger server: Travel hanya dapat mengakses paket, jadwal, dan jamaah milik tenantnya; `travel_id`, `moderation_status`, `slug`, `profile_id`, `role`, dan field kepemilikan lain tidak pernah dikirim dari client. Penghapusan paket ditolak selama masih ada jamaah atau jadwal terkait, dan penangguhan Travel dibatasi untuk status `verified` dengan alasan tidak kosong.
 
-Tampilan mobile memakai palet dan aksen per role yang sama dengan web, navbar atas bergaya navbar web (sapaan pengguna, notifikasi, menu akun), drawer navigasi bergaya sidebar web, serta bottom navigation dengan indikator gradien sesuai role. Tidak diperlukan proyek Supabase baru untuk mobile; aplikasi memakai proyek, Auth, RLS, dan RPC yang sama dengan web.
+Tampilan mobile memakai palet dan aksen per role yang sama dengan web, navbar atas bergaya navbar web (sapaan pengguna, notifikasi dengan badge jumlah belum dibaca, menu akun), drawer navigasi bergaya sidebar web, serta bottom navigation dengan indikator gradien sesuai role. Tahap 1 penyelarasan UI mobile dengan web mencakup: heading dan istilah halaman mengikuti judul web (mis. Profil Saya, Manajemen Data Jamaah, Rincian Pembayaran & Tagihan, Dokumen Persyaratan Ibadah), status badge dengan label dan palet web (Terverifikasi, Menunggu Verifikasi, Ditolak, Ditangguhkan, Dipublikasikan), panel notifikasi dengan filter role jamaah, waktu relatif, badge unread, dan tombol Semua dibaca, tombol aksi dengan label konsisten dan target sentuh nyaman, serta empty/error state yang seragam dengan tombol Coba lagi. Tidak diperlukan proyek Supabase baru untuk mobile; aplikasi memakai proyek, Auth, RLS, dan RPC yang sama dengan web.
 
 ### Membangun ulang APK
 ```powershell
@@ -336,7 +336,7 @@ Proyek ini juga memiliki modul **Machine Learning** pada direktori `ml/` untuk p
 | **Unit Test & Build Frontend (`npm test` & `npm run build`)** | ✅ | ✅ `380/380` test lulus | - | - |
 | **Portal Verifikator Kemenhaj/Kemenag (`/verifier/*`)** | ✅ | ✅ Unit test & build | ✅ Antrean, approve/reject izin, signed URL dokumen (web live) | - |
 | **SAFAR AI read-only (Web + Android)** | ✅ | ✅ Unit test web & Flutter, `flutter analyze` | ✅ Edge Function `safar-assistant` terdeploy di proyek Supabase SAFAR | Provider AI eksternal Gemini `gemini-3.5-flash-lite` aktif via secret server |
-| **Aplikasi Android (APK release)** | ✅ | ✅ `flutter analyze` & `flutter test` (`45/45` lulus) | ✅ APK release tersedia di `/downloads/safar-android.apk` (Google OAuth + email/kata sandi + booking paket & edit profil Jamaah + CRUD paket/jadwal/jamaah Travel + moderasi publikasi paket & penangguhan Travel terverifikasi Platform Admin) | Signing produksi untuk Google Play |
+| **Aplikasi Android (APK release)** | ✅ | ✅ `flutter analyze` & `flutter test` (`50/50` lulus) | ✅ APK release tersedia di `/downloads/safar-android.apk` (Google OAuth + email/kata sandi + booking paket & edit profil Jamaah + CRUD paket/jadwal/jamaah Travel + moderasi publikasi paket & penangguhan Travel terverifikasi Platform Admin + Tahap 1 penyelarasan UI: heading/label web, badge unread & Semua dibaca, status badge, empty/error state) | Signing produksi untuk Google Play |
 
 ---
 

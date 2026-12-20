@@ -67,6 +67,30 @@ Untuk mengaktifkan model AI eksternal, atur secret server `AI_API_KEY`,
 `AI_MODEL`, dan opsional `AI_BASE_URL` pada proyek Supabase (lihat bagian
 SAFAR AI di README utama). API key tidak boleh dimasukkan ke aplikasi/APK.
 
+## Penyelarasan UI dengan web (Tahap 1)
+
+- **Heading & istilah**: judul halaman mobile mengikuti web SAFAR (Dashboard
+  Travel, Ringkasan SAFAR, Profil Saya, Manajemen Data Jamaah, Manajemen Paket
+  Perjalanan, Pengawasan Paket, Verifikasi Dokumen Jamaah, Dokumen Persyaratan
+  Ibadah, Rincian Pembayaran & Tagihan, Verifikasi Pembayaran Transfer Bank,
+  Jadwal & Agenda Perjalanan, Manajemen Travel) dengan label bottom navigation
+  tetap ringkas.
+- **Notifikasi**: lonceng AppBar menampilkan badge merah jumlah notifikasi belum
+  dibaca (`99+` bila lebih dari 99) yang diperbarui saat berpindah halaman atau
+  setelah aksi baca. Halaman Notifikasi memakai filter peran yang sama dengan
+  web (`jamaah` tidak melihat `admin_new_payment`/`admin_new_document`), pill
+  jumlah belum dibaca, waktu relatif (`Baru saja`, `X mnt lalu`, `X jam lalu`,
+  `X hari lalu`, lalu tanggal `d MMM`), item unread berlatar emerald tipis
+  dengan titik dan judul tebal, tombol **Semua dibaca**, serta empty state.
+- **Status badge**: kode status teknis dipetakan ke label Indonesia web
+  (`pending` → Menunggu Verifikasi, `verified` → Terverifikasi, `rejected` →
+  Ditolak, `suspended` → Ditangguhkan, `approved` → Disetujui, `draft` → Draft,
+  `published` → Dipublikasikan) dengan palet hijau/kuning/merah/abu yang sama.
+- **Tombol & state**: tombol utama memakai `FilledButton`, sekunder
+  `OutlinedButton`, aksi ringan `TextButton` dengan target sentuh 48/44 px;
+  error state menampilkan pesan ramah dan tombol **Coba lagi**, empty state
+  memakai kartu berikon dan judul yang konsisten.
+
 ## Pengelolaan paket, jadwal, dan jamaah (Travel)
 
 Role `travel` dapat mengelola data milik tenantnya langsung dari Android dengan
@@ -100,10 +124,10 @@ APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
 `--dart-define` proyek Supabase aktif dan menggunakan signing debug untuk
 kebutuhan prototipe; bukan untuk publikasi Google Play.
 
-- Build terakhir: 19 Desember 2026, `1.0.0+1`
-- Ukuran: 56.092.908 byte (± 53,5 MB)
-- SHA-256: `419856e782b82a3fc1c1a5f569c980e755f76dcc7061e0b4f44999ce55535adf`
-- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, booking paket jamaah via RPC `create_booking_request` + daftar pesanan, edit profil jamaah dengan allowlist web (NIK read-only), CRUD paket/jadwal/jamaah untuk Travel, moderasi publikasi paket + penangguhan Travel terverifikasi untuk Platform Admin, SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
+- Build terakhir: 20 Desember 2026, `1.0.0+1`
+- Ukuran: 56.191.312 byte (± 53,6 MB)
+- SHA-256: `a7adfa677016179fd50f22fbc20ecc80fc9092dd15d52548ef43f42f42894ae2`
+- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, booking paket jamaah via RPC `create_booking_request` + daftar pesanan, edit profil jamaah dengan allowlist web (NIK read-only), CRUD paket/jadwal/jamaah untuk Travel, moderasi publikasi paket + penangguhan Travel terverifikasi untuk Platform Admin, penyelarasan UI Tahap 1 (heading/label web, badge unread & Semua dibaca, filter notifikasi peran, waktu relatif, status badge, empty/error state), SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
 
 Setelah `flutter build apk --release` selesai, salin
 `build/app/outputs/flutter-apk/app-release.apk` ke

@@ -20,6 +20,7 @@ class SectionPage extends StatefulWidget {
     required this.section,
     required this.repository,
     this.onProfileUpdated,
+    this.onNotificationsChanged,
     super.key,
   });
 
@@ -28,6 +29,7 @@ class SectionPage extends StatefulWidget {
   final String section;
   final SafarRepository repository;
   final Future<void> Function()? onProfileUpdated;
+  final VoidCallback? onNotificationsChanged;
 
   @override
   State<SectionPage> createState() => _SectionPageState();
@@ -62,6 +64,9 @@ class _SectionPageState extends State<SectionPage> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(success)));
       _reload();
+      if (widget.section == 'Notifikasi') {
+        widget.onNotificationsChanged?.call();
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -85,7 +90,7 @@ class _SectionPageState extends State<SectionPage> {
           return _StateMessage(
             icon: Icons.cloud_off_outlined,
             title: 'Data belum dapat dimuat',
-            message: '${snapshot.error}',
+            message: friendlyError(snapshot.error!),
             action: OutlinedButton.icon(
               onPressed: _reload,
               icon: const Icon(Icons.refresh),
@@ -100,6 +105,9 @@ class _SectionPageState extends State<SectionPage> {
         );
         final items = _rows(data['items']);
         final notice = data['notice'] as String?;
+        final hasUnreadNotifications =
+            widget.section == 'Notifikasi' &&
+            items.any((item) => item['is_read'] != true);
 
         return RefreshIndicator(
           onRefresh: () async => _reload(),
@@ -111,13 +119,14 @@ class _SectionPageState extends State<SectionPage> {
               _PageHeading(
                 title: _heading,
                 subtitle: _subtitle,
-                trailing: widget.section == 'Notifikasi' && items.isNotEmpty
-                    ? TextButton(
+                trailing: hasUnreadNotifications
+                    ? TextButton.icon(
                         onPressed: () => _runAction(
                           widget.repository.markAllNotificationsRead,
                           'Semua notifikasi ditandai dibaca.',
                         ),
-                        child: const Text('Baca semua'),
+                        icon: const Icon(Icons.done_all_rounded, size: 16),
+                        label: const Text('Semua dibaca'),
                       )
                     : null,
               ),
@@ -143,6 +152,8 @@ class _SectionPageState extends State<SectionPage> {
               else if (widget.section == 'Jamaah' &&
                   widget.role == 'travel')
                 _buildJamaahManagement(data, items)
+              else if (widget.section == 'Notifikasi')
+                _buildNotifications(items)
               else
                 _buildItems(items),
             ],
@@ -153,43 +164,68 @@ class _SectionPageState extends State<SectionPage> {
   }
 
   String get _heading => switch (widget.section) {
-    'Beranda' => 'Assalamu’alaikum',
-    'Profil' => 'Profil saya',
-    'Jamaah' => 'Data jamaah',
-    'Paket' => 'Paket perjalanan',
-    'Dokumen' => 'Dokumen perjalanan',
-    'Tagihan' || 'Pembayaran' => 'Tagihan & pembayaran',
-    'Jadwal' => 'Jadwal perjalanan',
+    'Beranda' => switch (widget.role) {
+      'travel' => 'Dashboard Travel',
+      'platform_admin' => 'Ringkasan SAFAR',
+      _ => 'Assalamu’alaikum',
+    },
+    'Profil' => 'Profil Saya',
+    'Jamaah' => 'Manajemen Data Jamaah',
+    'Paket' => switch (widget.role) {
+      'travel' => 'Manajemen Paket Perjalanan',
+      'platform_admin' => 'Pengawasan Paket',
+      _ => 'Paket Perjalanan',
+    },
+    'Dokumen' => widget.role == 'jamaah'
+        ? 'Dokumen Persyaratan Ibadah'
+        : 'Verifikasi Dokumen Jamaah',
+    'Tagihan' || 'Pembayaran' => widget.role == 'jamaah'
+        ? 'Rincian Pembayaran & Tagihan'
+        : 'Verifikasi Pembayaran Transfer Bank',
+    'Jadwal' => widget.role == 'travel'
+        ? 'Jadwal & Agenda Perjalanan'
+        : 'Jadwal & Agenda Perjalanan Ibadah',
     'Notifikasi' => 'Notifikasi',
-    'Travel' => 'Daftar Travel',
+    'Travel' => 'Manajemen Travel',
     'Pengguna' => 'Pengguna SAFAR',
     _ => 'SAFAR',
   };
 
   String get _subtitle => switch (widget.section) {
-    'Beranda' => widget.profile['full_name'] as String? ?? 'Selamat datang',
+    'Beranda' => switch (widget.role) {
+      'travel' =>
+        'Pusat pemantauan administrasi jamaah, status dokumen, verifikasi pembayaran, dan keberangkatan.',
+      'platform_admin' =>
+        'Pantau operasional Travel, pengguna, paket, dan tindak lanjut verifikasi.',
+      _ =>
+        'Pantau persiapan ibadah Anda: tagihan, dokumen, dan agenda perjalanan.',
+    },
     'Paket' => switch (widget.role) {
-      'jamaah' =>
-        'Paket terdaftar, pesanan, dan katalog Travel terverifikasi.',
-      'travel' => 'Kelola paket perjalanan Travel Anda.',
-      'platform_admin' => 'Moderasi publikasi paket lintas Travel.',
+      'jamaah' => 'Jelajahi paket Travel terverifikasi dan pantau pesanan Anda.',
+      'travel' =>
+        'Kelola katalog paket haji dan umroh, nominal tagihan, kuota, dan durasi.',
+      'platform_admin' =>
+        'Pantau informasi paket dan status publikasi yang tersimpan di platform.',
       _ => 'Informasi paket perjalanan.',
     },
-    'Profil' => 'Kelola informasi akun dan data jamaah Anda.',
-    'Dokumen' =>
-      widget.role == 'jamaah'
-          ? 'Pantau status verifikasi berkas Anda.'
-          : 'Periksa dokumen yang menunggu verifikasi.',
-    'Tagihan' ||
-    'Pembayaran' => 'Pembayaran baru dianggap sah setelah diverifikasi Travel.',
-    'Notifikasi' => 'Pemberitahuan terkait akun dan perjalanan Anda.',
-    'Jamaah' => widget.role == 'travel'
-        ? 'Kelola data administratif jamaah terdaftar.'
-        : 'Informasi jamaah dari akun SAFAR yang terhubung.',
+    'Profil' => widget.role == 'jamaah'
+        ? 'Kelola informasi akun Anda. Data kependudukan diminta saat memesan paket.'
+        : 'Informasi akun dan profil Travel Anda.',
+    'Dokumen' => widget.role == 'jamaah'
+        ? 'Pantau kelengkapan berkas fisik dan digital persyaratan pendaftaran haji/umroh Anda.'
+        : 'Periksa dokumen jamaah yang menunggu verifikasi.',
+    'Tagihan' || 'Pembayaran' => widget.role == 'jamaah'
+        ? 'Transparansi informasi pelunasan paket haji/umroh Anda secara real-time.'
+        : 'Tinjau bukti struk transfer yang diajukan oleh jamaah sebelum diakui sebagai pembayaran sah.',
     'Jadwal' => widget.role == 'travel'
-        ? 'Kelola agenda kegiatan paket perjalanan Anda.'
-        : 'Informasi jadwal perjalanan dari akun SAFAR yang terhubung.',
-    'Travel' => 'Pantau Travel dan kelola penangguhan bila diperlukan.',
+        ? 'Kelola rangkaian jadwal harian, manasik, dan rute perjalanan ibadah untuk setiap paket haji/umroh.'
+        : 'Rangkaian itinerary harian perjalanan ibadah khusus untuk paket yang Anda ikuti.',
+    'Notifikasi' => 'Pemberitahuan terkait akun dan perjalanan Anda.',
+    'Jamaah' =>
+      'Kelola jamaah Travel ini, tinjau dokumen terverifikasi, dan pantau kesiapan keberangkatan.',
+    'Travel' =>
+      'Tinjau data biro perjalanan, pantau jumlah jamaah terdaftar, dan tindak lanjuti status verifikasi.',
+    'Pengguna' => 'Daftar akun pengguna SAFAR dan perannya.',
     _ => 'Informasi dari akun SAFAR yang terhubung.',
   };
 
@@ -937,7 +973,7 @@ class _SectionPageState extends State<SectionPage> {
             FilledButton.icon(
               onPressed: () => _showTransferDialog(remaining),
               icon: const Icon(Icons.upload_file),
-              label: const Text('Ajukan pembayaran transfer'),
+              label: const Text('Ajukan Pembayaran Transfer'),
             ),
           const SizedBox(height: 16),
           if (terms.isNotEmpty) ...[
@@ -1047,25 +1083,50 @@ class _SectionPageState extends State<SectionPage> {
     );
   }
 
-  Widget _buildItems(List<Map<String, dynamic>> items) {
+  Widget _buildNotifications(List<Map<String, dynamic>> items) {
     if (items.isEmpty) {
-      return const _EmptyCard(message: 'Belum ada data yang tersedia.');
+      return const _EmptyCard(
+        icon: Icons.notifications_none_rounded,
+        title: 'Belum ada notifikasi',
+        message:
+            'Pemberitahuan pembayaran, dokumen, dan jadwal akan muncul di sini.',
+      );
     }
-    if (widget.section == 'Jadwal') {
-      return Column(children: items.map(_scheduleCard).toList());
-    }
+    final unread = items.where((item) => item['is_read'] != true).length;
     return Column(
-      children: items.map((item) {
-        if (widget.section == 'Notifikasi') {
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (unread > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.statusRejectedSurface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppTheme.statusRejectedBorder),
+              ),
+              child: Text(
+                '$unread baru',
+                style: const TextStyle(
+                  color: AppTheme.statusRejectedText,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ...items.map((item) {
           final isRead = item['is_read'] == true;
           return _DataCard(
             icon: isRead
-                ? Icons.notifications_none
+                ? Icons.notifications_none_rounded
                 : Icons.notifications_active_outlined,
             title: item['title'] as String? ?? 'Pemberitahuan',
-            subtitle:
-                '${item['message'] ?? ''}\n${_dateTime(item['created_at'])}',
+            meta: _relativeTime(item['created_at']),
+            subtitle: item['message'] as String? ?? '',
             status: isRead ? 'Dibaca' : 'Baru',
+            highlighted: !isRead,
             onTap: isRead
                 ? null
                 : () => _runAction(
@@ -1075,7 +1136,20 @@ class _SectionPageState extends State<SectionPage> {
                     'Notifikasi ditandai dibaca.',
                   ),
           );
-        }
+        }),
+      ],
+    );
+  }
+
+  Widget _buildItems(List<Map<String, dynamic>> items) {
+    if (items.isEmpty) {
+      return const _EmptyCard(message: 'Belum ada data yang tersedia.');
+    }
+    if (widget.section == 'Jadwal') {
+      return Column(children: items.map(_scheduleCard).toList());
+    }
+    return Column(
+      children: items.map((item) {
         if (widget.section == 'Travel') {
           final reason = item['rejection_reason']?.toString().trim();
           final status = item['verification_status'] as String?;
@@ -1913,17 +1987,21 @@ class _DataCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.meta,
     this.status,
     this.trailing,
     this.onTap,
+    this.highlighted = false,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
+  final String? meta;
   final String? status;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -1931,9 +2009,18 @@ class _DataCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: highlighted
+            ? Color.alphaBlend(
+                AppTheme.green.withValues(alpha: 0.05),
+                Colors.white,
+              )
+            : Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.border),
+        border: Border.all(
+          color: highlighted
+              ? AppTheme.green.withValues(alpha: 0.25)
+              : AppTheme.border,
+        ),
         boxShadow: AppTheme.softShadow,
       ),
       clipBehavior: Clip.antiAlias,
@@ -1961,17 +2048,53 @@ class _DataCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            color: AppTheme.ink,
-                            height: 1.3,
-                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (highlighted) ...[
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    color: AppTheme.green,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: highlighted
+                                      ? FontWeight.w800
+                                      : FontWeight.w700,
+                                  fontSize: 14,
+                                  color: AppTheme.ink,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
+                        if (meta != null && meta!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            meta!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.muted,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 4),
                         Text(
                           subtitle,
@@ -2355,34 +2478,64 @@ class _StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (status.toLowerCase()) {
+    final normalized = status.toLowerCase();
+    final (surface, text, border) = switch (normalized) {
       'lengkap' ||
       'verified' ||
       'terverifikasi' ||
-      'dibaca' ||
       'terkonfirmasi' ||
-      'selesai' => AppTheme.green,
-      'ditolak' ||
-      'rejected' ||
-      'suspended' ||
-      'ditolak travel' ||
-      'dibatalkan' ||
-      'kedaluwarsa' => AppTheme.danger,
+      'selesai' ||
+      'lunas' ||
+      'disetujui' ||
+      'dipublikasikan' ||
+      'siap berangkat' ||
+      'dokumen terverifikasi' => (
+        AppTheme.statusVerifiedSurface,
+        AppTheme.statusVerifiedText,
+        AppTheme.statusVerifiedBorder,
+      ),
       'menunggu verifikasi' ||
       'pending' ||
       'baru' ||
+      'menunggu' ||
+      'cicilan' ||
+      'hampir lengkap' ||
+      'dokumen diproses' ||
+      'belum lunas' ||
+      'pendaftaran' ||
       'menunggu respons travel' ||
       'menunggu pembayaran' ||
-      'bukti pembayaran ditinjau' => AppTheme.warningText,
-      _ => AppTheme.muted,
+      'bukti pembayaran ditinjau' => (
+        AppTheme.statusPendingSurface,
+        AppTheme.statusPendingText,
+        AppTheme.statusPendingBorder,
+      ),
+      'ditolak' ||
+      'rejected' ||
+      'suspended' ||
+      'ditangguhkan' ||
+      'ditolak travel' ||
+      'dibatalkan' ||
+      'kedaluwarsa' ||
+      'belum bayar' ||
+      'perlu perbaikan' => (
+        AppTheme.statusRejectedSurface,
+        AppTheme.statusRejectedText,
+        AppTheme.statusRejectedBorder,
+      ),
+      _ => (
+        AppTheme.statusNeutralSurface,
+        AppTheme.statusNeutralText,
+        AppTheme.statusNeutralBorder,
+      ),
     };
     return Container(
       constraints: const BoxConstraints(maxWidth: 118),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: surface,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
+        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2390,7 +2543,7 @@ class _StatusPill extends StatelessWidget {
           Container(
             width: 5,
             height: 5,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: text, shape: BoxShape.circle),
           ),
           const SizedBox(width: 5),
           Flexible(
@@ -2399,7 +2552,7 @@ class _StatusPill extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: color,
+                color: text,
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
                 height: 1.25,
@@ -2455,23 +2608,53 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _EmptyCard extends StatelessWidget {
-  const _EmptyCard({required this.message});
+  const _EmptyCard({
+    required this.message,
+    this.title,
+    this.icon = Icons.inbox_outlined,
+  });
 
   final String message;
+  final String? title;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.softShadow,
       ),
       child: Column(
         children: [
-          const Icon(Icons.inbox_outlined, size: 30, color: AppTheme.muted),
-          const SizedBox(height: 10),
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, size: 24, color: accent),
+          ),
+          const SizedBox(height: 12),
+          if (title case final heading?) ...[
+            Text(
+              heading,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppTheme.ink,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 5),
+          ],
           Text(
             message,
             textAlign: TextAlign.center,
@@ -2707,31 +2890,35 @@ String _date(dynamic value) {
   return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
 }
 
-String _dateTime(dynamic value) {
+String _relativeTime(dynamic value) {
   if (value == null) return '';
   final parsed = DateTime.tryParse('$value')?.toLocal();
-  if (parsed == null) return '$value';
-  return '${_date(parsed)} · ${parsed.hour.toString().padLeft(2, '0')}:${parsed.minute.toString().padLeft(2, '0')}';
+  if (parsed == null) return '';
+  final diff = DateTime.now().difference(parsed);
+  if (diff.isNegative || diff.inMinutes < 2) return 'Baru saja';
+  if (diff.inMinutes < 60) return '${diff.inMinutes} mnt lalu';
+  if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+  if (diff.inDays < 7) return '${diff.inDays} hari lalu';
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  return '${parsed.day} ${months[parsed.month - 1]}';
 }
 
-String _orderStatusLabel(dynamic value) => switch (value) {
-  'requested' => 'Menunggu respons Travel',
-  'awaiting_payment' => 'Menunggu pembayaran',
-  'payment_submitted' => 'Bukti pembayaran ditinjau',
-  'confirmed' => 'Terkonfirmasi',
-  'completed' => 'Selesai',
-  'rejected' => 'Ditolak Travel',
-  'cancelled' => 'Dibatalkan',
-  'expired' => 'Kedaluwarsa',
-  _ => _statusLabel(value),
-};
+String _orderStatusLabel(dynamic value) => _statusLabel(value);
 
-String _paymentStatus(dynamic value) => switch (value) {
-  'pending' => 'Menunggu verifikasi',
-  'verified' => 'Terverifikasi',
-  'rejected' => 'Ditolak',
-  _ => _statusLabel(value),
-};
+String _paymentStatus(dynamic value) => _statusLabel(value);
 
 String _roleName(dynamic role) => switch (role) {
   'platform_admin' => 'Admin Platform',
@@ -2740,6 +2927,39 @@ String _roleName(dynamic role) => switch (role) {
   _ => 'Role belum tersedia',
 };
 
-String _statusLabel(dynamic status) => status?.toString().isNotEmpty == true
-    ? status.toString()
-    : 'Belum tersedia';
+/// Menyelaraskan kode status teknis dari Supabase dengan label Indonesia web
+/// SAFAR. Nilai yang sudah berupa label bebas (mis. "Dokumen Diproses") tetap
+/// dipertahankan agar data administratif Travel tidak berubah makna.
+String _statusLabel(dynamic status) {
+  final value = status?.toString().trim() ?? '';
+  if (value.isEmpty) return 'Belum tersedia';
+  return switch (value.toLowerCase()) {
+    'pending' || 'menunggu verifikasi' => 'Menunggu Verifikasi',
+    'verified' || 'terverifikasi' || 'terkonfirmasi' => 'Terverifikasi',
+    'rejected' || 'ditolak' => 'Ditolak',
+    'suspended' || 'ditangguhkan' => 'Ditangguhkan',
+    'approved' || 'disetujui' => 'Disetujui',
+    'draft' => 'Draft',
+    'published' || 'dipublikasikan' => 'Dipublikasikan',
+    'unpublished' || 'belum dipublikasikan' => 'Belum dipublikasikan',
+    'paid' => 'Lunas',
+    'unpaid' => 'Belum Bayar',
+    'overdue' => 'Jatuh Tempo Lewat',
+    'active' => 'Aktif',
+    'cancelled' || 'dibatalkan' => 'Dibatalkan',
+    'expired' || 'kedaluwarsa' => 'Kedaluwarsa',
+    'completed' || 'selesai' => 'Selesai',
+    'requested' => 'Menunggu respons Travel',
+    'awaiting_payment' => 'Menunggu pembayaran',
+    'payment_submitted' => 'Bukti pembayaran ditinjau',
+    'confirmed' => 'Terkonfirmasi',
+    'lengkap' => 'Lengkap',
+    'cicilan' => 'Cicilan',
+    'hampir lengkap' => 'Hampir Lengkap',
+    'belum lengkap' => 'Belum Lengkap',
+    'belum lunas' => 'Belum Lunas',
+    'dokumen terverifikasi' => 'Dokumen Terverifikasi',
+    'siap berangkat' => 'Siap Berangkat',
+    _ => value,
+  };
+}

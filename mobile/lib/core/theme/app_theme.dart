@@ -37,6 +37,20 @@ class AppTheme {
   static const warningSurface = Color(0xfffffbeb);
   static const warningBorder = Color(0xfffde68a);
 
+  // Token status badge mengikuti variabel CSS web SAFAR (src/index.css).
+  static const statusVerifiedText = Color(0xff065f46);
+  static const statusVerifiedSurface = Color(0xffd1fae5);
+  static const statusVerifiedBorder = Color(0xff6ee7b7);
+  static const statusPendingText = Color(0xff92400e);
+  static const statusPendingSurface = Color(0xfffef3c7);
+  static const statusPendingBorder = Color(0xfffcd34d);
+  static const statusRejectedText = Color(0xff991b1b);
+  static const statusRejectedSurface = Color(0xfffee2e2);
+  static const statusRejectedBorder = Color(0xfffca5a5);
+  static const statusNeutralText = Color(0xff334155);
+  static const statusNeutralSurface = Color(0xfff1f5f9);
+  static const statusNeutralBorder = Color(0xffcbd5e1);
+
   static const jamaahPalette = RolePalette(
     accent: green,
     gradientStart: Color(0xff047857),
@@ -153,6 +167,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          minimumSize: const Size(0, 44),
           textStyle: const TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w700,
