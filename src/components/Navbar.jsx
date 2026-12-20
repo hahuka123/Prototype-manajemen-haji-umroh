@@ -84,8 +84,9 @@ export default function Navbar({ onMenuClick, mobileMenuOpen = false }) {
 
         <button 
           onClick={logout} 
-          className="btn btn-secondary btn-sm"
+          className="btn btn-secondary btn-sm navbar-logout"
           title="Keluar dari akun"
+          aria-label="Keluar dari akun"
           style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
         >
           <LogOut size={16} />

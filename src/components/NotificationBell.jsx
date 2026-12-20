@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Bell, 
@@ -25,8 +25,10 @@ export default function NotificationBell() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [panelPosition, setPanelPosition] = useState(null);
 
   const dropdownRef = useRef(null);
+  const buttonRef = useRef(null);
   const currentProfileIdRef = useRef(profileId);
 
   // Perbarui ref saat profileId berubah
@@ -109,6 +111,66 @@ export default function NotificationBell() {
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  // Hitung posisi panel secara dinamis agar tidak terpotong di layar kecil
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setPanelPosition(null);
+      return undefined;
+    }
+
+    const updatePanelPosition = () => {
+      const button = buttonRef.current;
+      if (!button) return;
+
+      const rect = button.getBoundingClientRect();
+      const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const margin = 12;
+      const width = Math.min(360, viewportWidth - margin * 2);
+      const right = Math.max(margin, viewportWidth - rect.right);
+      const top = Math.max(margin, Math.min(rect.bottom + 8, viewportHeight - 200));
+      const nextPosition = {
+        top: `${top}px`,
+        right: `${right}px`,
+        width: `${width}px`,
+        maxHeight: `${Math.max(200, viewportHeight - top - margin)}px`
+      };
+
+      setPanelPosition((prev) => (
+        prev &&
+        prev.top === nextPosition.top &&
+        prev.right === nextPosition.right &&
+        prev.width === nextPosition.width &&
+        prev.maxHeight === nextPosition.maxHeight
+          ? prev
+          : nextPosition
+      ));
+    };
+
+    updatePanelPosition();
+    window.addEventListener('resize', updatePanelPosition);
+    window.addEventListener('scroll', updatePanelPosition);
+
+    return () => {
+      window.removeEventListener('resize', updatePanelPosition);
+      window.removeEventListener('scroll', updatePanelPosition);
+    };
+  }, [isOpen]);
+
+  // Tutup panel dengan tombol Escape
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setIsOpen(false);
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 
@@ -232,240 +294,99 @@ export default function NotificationBell() {
   };
 
   return (
-    <div className="notification-bell-container" ref={dropdownRef} style={{ position: 'relative' }}>
+    <div className="notification-bell-container" ref={dropdownRef}>
       {/* Tombol Lonceng */}
       <button
+        ref={buttonRef}
+        type="button"
         onClick={handleToggle}
-        className="btn btn-secondary btn-sm"
-        style={{
-          position: 'relative',
-          padding: '8px 10px',
-          borderRadius: '8px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: isOpen ? 'var(--bg-subtle, #f1f5f9)' : 'transparent',
-          border: '1px solid var(--border-color, #e2e8f0)',
-          cursor: 'pointer',
-          overflow: 'visible'
-        }}
+        className={`notification-bell-button${isOpen ? ' is-open' : ''}`}
         title="Notifikasi"
-        aria-label="Buka notifikasi"
+        aria-label={unreadCount > 0 ? `Buka notifikasi, ${unreadCount} belum dibaca` : 'Buka notifikasi'}
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
       >
-        <Bell size={18} style={{ color: 'var(--text-main, #0f172a)' }} />
+        <Bell size={18} />
         {unreadCount > 0 && (
-          <span
-            style={{
-              position: 'absolute',
-              top: '-6px',
-              right: '-6px',
-              backgroundColor: '#dc2626',
-              color: '#ffffff',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              minWidth: '20px',
-              height: '20px',
-              padding: '0 5px',
-              borderRadius: '9999px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              lineHeight: 1,
-              border: '2px solid #ffffff',
-              boxShadow: '0 2px 6px rgba(220, 38, 38, 0.45)',
-              zIndex: 10,
-              pointerEvents: 'none'
-            }}
-          >
+          <span className="notification-badge" aria-hidden="true">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
       </button>
 
-      {/* Dropdown Panel */}
+      {/* Panel Notifikasi */}
       {isOpen && (
         <div
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 8px)',
-            right: 0,
-            width: '360px',
-            maxWidth: '90vw',
-            backgroundColor: 'var(--bg-card, #ffffff)',
-            borderRadius: '12px',
-            boxShadow: '0 10px 25px -5px rgba(0,0,0,0.15), 0 8px 10px -6px rgba(0,0,0,0.1)',
-            border: '1px solid var(--border-color, #e2e8f0)',
-            zIndex: 1000,
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
+          className="notification-panel"
+          style={panelPosition || { visibility: 'hidden' }}
+          role="dialog"
+          aria-label="Daftar notifikasi"
         >
           {/* Header Panel */}
-          <div
-            style={{
-              padding: '12px 16px',
-              borderBottom: '1px solid var(--border-color, #e2e8f0)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              backgroundColor: 'var(--bg-subtle, #f8fafc)'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-main, #0f172a)' }}>
-                Notifikasi
-              </span>
+          <div className="notification-panel-header">
+            <div className="notification-panel-title">
+              <span>Notifikasi</span>
               {unreadCount > 0 && (
-                <span
-                  style={{
-                    fontSize: '0.75rem',
-                    backgroundColor: '#fee2e2',
-                    color: '#b91c1c',
-                    padding: '2px 8px',
-                    borderRadius: '9999px',
-                    fontWeight: 600
-                  }}
-                >
-                  {unreadCount} baru
-                </span>
+                <span className="notification-unread-pill">{unreadCount} baru</span>
               )}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="notification-panel-actions">
               {unreadCount > 0 && (
                 <button
+                  type="button"
                   onClick={handleMarkAllAsRead}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--primary-color, #0284c7)',
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '2px 4px'
-                  }}
+                  className="notification-action-btn"
                   title="Tandai semua telah dibaca"
                 >
-                  <CheckCheck size={14} />
+                  <CheckCheck size={15} />
                   <span>Semua dibaca</span>
                 </button>
               )}
               <button
+                type="button"
                 onClick={() => setIsOpen(false)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-muted, #64748b)',
-                  cursor: 'pointer',
-                  padding: '2px'
-                }}
+                className="notification-icon-btn"
                 title="Tutup"
+                aria-label="Tutup notifikasi"
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
           </div>
 
           {/* Body Daftar Notifikasi */}
-          <div
-            style={{
-              maxHeight: '380px',
-              overflowY: 'auto',
-              padding: 0,
-              margin: 0
-            }}
-          >
+          <div className="notification-panel-body">
             {loading ? (
-              <div style={{ padding: '30px', textAlign: 'center', color: 'var(--text-muted, #64748b)', fontSize: '0.88rem' }}>
-                Memuat notifikasi...
-              </div>
+              <div className="notification-state">Memuat notifikasi...</div>
             ) : error ? (
-              <div style={{ padding: '24px', textAlign: 'center', color: '#b91c1c', fontSize: '0.85rem' }}>
-                {error}
-              </div>
+              <div className="notification-state error">{error}</div>
             ) : notifications.length === 0 ? (
-              <div style={{ padding: '36px 20px', textAlign: 'center', color: 'var(--text-muted, #64748b)' }}>
+              <div className="notification-empty">
                 <Bell size={28} style={{ margin: '0 auto 8px', opacity: 0.4 }} />
-                <p style={{ fontSize: '0.88rem', margin: 0, fontWeight: 500 }}>Belum ada notifikasi.</p>
-                <p style={{ fontSize: '0.78rem', marginTop: '4px', opacity: 0.8 }}>
-                  Pemberitahuan pembayaran dan jadwal akan muncul di sini.
-                </p>
+                <p>Belum ada notifikasi.</p>
+                <p>Pemberitahuan pembayaran dan jadwal akan muncul di sini.</p>
               </div>
             ) : (
               notifications.map((item) => (
-                <div
+                <button
                   key={item.id}
+                  type="button"
                   onClick={() => handleItemClick(item)}
-                  style={{
-                    padding: '12px 16px',
-                    borderBottom: '1px solid var(--border-color, #f1f5f9)',
-                    display: 'flex',
-                    gap: '12px',
-                    alignItems: 'flex-start',
-                    backgroundColor: item.is_read ? 'transparent' : 'rgba(2, 132, 199, 0.04)',
-                    cursor: 'pointer',
-                    transition: 'background-color 0.15s ease'
-                  }}
+                  className={`notification-item${item.is_read ? '' : ' unread'}`}
                 >
-                  <div style={{ marginTop: '2px' }}>{renderIcon(item.type)}</div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'baseline',
-                        gap: '6px',
-                        marginBottom: '3px'
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontWeight: item.is_read ? 500 : 700,
-                          fontSize: '0.86rem',
-                          color: 'var(--text-main, #0f172a)'
-                        }}
-                      >
-                        {item.title}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.72rem',
-                          color: 'var(--text-muted, #94a3b8)',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        {formatTimeAgo(item.created_at)}
-                      </span>
-                    </div>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: '0.80rem',
-                        color: 'var(--text-muted, #475569)',
-                        lineHeight: 1.45,
-                        wordBreak: 'break-word'
-                      }}
-                    >
-                      {item.message}
-                    </p>
-                  </div>
+                  <span className="notification-item-icon">{renderIcon(item.type)}</span>
+                  <span className="notification-item-content">
+                    <span className="notification-item-top">
+                      <span className="notification-item-title">{item.title}</span>
+                      <span className="notification-item-time">{formatTimeAgo(item.created_at)}</span>
+                    </span>
+                    <span className="notification-item-message">{item.message}</span>
+                  </span>
                   {!item.is_read && (
-                    <div
-                      style={{
-                        width: '7px',
-                        height: '7px',
-                        borderRadius: '50%',
-                        backgroundColor: 'var(--primary-color, #0284c7)',
-                        marginTop: '6px',
-                        flexShrink: 0
-                      }}
-                      title="Belum dibaca"
-                    />
+                    <span className="notification-item-dot" title="Belum dibaca" aria-hidden="true" />
                   )}
-                </div>
+                </button>
               ))
             )}
           </div>
