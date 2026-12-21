@@ -3,9 +3,11 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/validation/booking_payload.dart';
+import '../../core/validation/cash_payment_payload.dart';
 import '../../core/validation/input_validation.dart';
 import '../../core/validation/management_payload.dart';
 import '../../core/validation/profile_payload.dart';
+import '../../core/validation/travel_payload.dart';
 import 'assistant_repository.dart';
 
 const documentLabels = <String, String>{
@@ -74,6 +76,40 @@ class SafarRepository {
     return row == null ? null : Map<String, dynamic>.from(row);
   }
 
+  /// Profil Travel lengkap milik akun yang sedang masuk (termasuk path logo,
+  /// dokumen legalitas, dan alasan penolakan untuk halaman verifikasi).
+  Future<Map<String, dynamic>?> getMyTravel(String profileId) async {
+    final cleanId = profileId.trim();
+    if (cleanId.isEmpty) return null;
+    final row = await _client
+        .from('travels')
+        .select('*')
+        .eq('owner_profile_id', cleanId)
+        .maybeSingle();
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  /// Direktori Travel publik dari RPC yang sama dengan web: hanya Travel
+  /// terverifikasi dengan izin valid, tanpa PII.
+  Future<List<Map<String, dynamic>>> getPublicTravels() async {
+    final response = await _client.rpc('get_public_travels');
+    return _rows(response);
+  }
+
+  /// Daftar jamaah per Travel untuk Platform Admin (hanya-baca, tanpa PII
+  /// sensitif seperti NIK, paspor, kontak, atau dokumen).
+  Future<List<Map<String, dynamic>>> getPlatformTravelJamaah(
+    String travelId,
+  ) async {
+    final cleanId = travelId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('ID Travel tidak valid.');
+    final response = await _client.rpc(
+      'get_platform_travel_jamaah',
+      params: {'p_travel_id': cleanId},
+    );
+    return _rows(response);
+  }
+
   Future<Map<String, dynamic>> loadSection(
     String role,
     String section,
@@ -100,7 +136,7 @@ class SafarRepository {
       case 'Travel':
         return _loadTravels();
       case 'Pengguna':
-        return _loadUsers();
+        return _loadTravels();
       default:
         throw StateError('Halaman SAFAR tidak dikenal: $section');
     }
@@ -217,9 +253,24 @@ class SafarRepository {
     if (role == 'jamaah') {
       final jamaah = await jamaahForProfile(profileId);
       if (jamaah != null) items.add(jamaah);
-    } else if (role == 'travel') {
-      final travel = await travelForOwner(profileId);
-      if (travel != null) items.add(travel);
+    }
+    if (role == 'travel') {
+      final travel = await getMyTravel(profileId);
+      var licenses = const <Map<String, dynamic>>[];
+      if (travel != null) {
+        items.add(travel);
+        final licenseRows = await _client
+            .from('travel_licenses')
+            .select('*')
+            .eq('travel_id', travel['id'] as String)
+            .order('submitted_at', ascending: false);
+        licenses = _rows(licenseRows);
+      }
+      return {
+        'summary': Map<String, dynamic>.from(profile),
+        'items': items,
+        'licenses': licenses,
+      };
     }
     return {'summary': Map<String, dynamic>.from(profile), 'items': items};
   }
@@ -281,6 +332,12 @@ class SafarRepository {
       }
       List<Map<String, dynamic>> orders = const [];
       String? ordersNotice;
+      List<Map<String, dynamic>> travels = const [];
+      try {
+        travels = _rows(await _client.rpc('get_public_travels'));
+      } catch (_) {
+        travels = const [];
+      }
       try {
         final orderRows = await _client
             .from('orders')
@@ -301,6 +358,7 @@ class SafarRepository {
         'items': catalog,
         'own_package': package,
         'orders': orders,
+        'travels': travels,
         'orders_notice': ordersNotice,
         'notice': notice,
       };
@@ -460,12 +518,19 @@ class SafarRepository {
         return {
           'summary': const {},
           'items': const [],
+          'terms': const [],
+          'billing': const [],
           'notice': 'Profil Travel belum tersedia.',
         };
       }
       final jamaahIds = await _jamaahIdsForTravel(travel['id'] as String);
       if (jamaahIds.isEmpty) {
-        return {'summary': const {}, 'items': const [], 'terms': const []};
+        return {
+          'summary': const {},
+          'items': const [],
+          'terms': const [],
+          'billing': const [],
+        };
       }
       final values = await Future.wait([
         _client
@@ -474,21 +539,24 @@ class SafarRepository {
               '*, jamaah(id, travel_id, profile_id, profiles:profile_id(full_name), packages:package_id(name))',
             )
             .inFilter('jamaah_id', jamaahIds)
-            .eq('status', 'pending')
-            .eq('payment_method', 'transfer')
             .order('payment_date', ascending: false),
         _client
             .from('v_installment_terms_summary')
-            .select(
-              'term_id, jamaah_id, title, amount, due_date, verified_amount, pending_amount, remaining_amount, status',
-            )
+            .select('*')
             .inFilter('jamaah_id', jamaahIds)
             .order('due_date'),
+        _client
+            .from('v_jamaah_billing_summary')
+            .select(
+              'jamaah_id, profile_id, full_name, package_id, package_name, sisa_tagihan',
+            )
+            .inFilter('jamaah_id', jamaahIds),
       ]);
       return {
         'summary': const {},
         'items': _rows(values[0]),
         'terms': _rows(values[1]),
+        'billing': _rows(values[2]),
       };
     }
     return {
@@ -596,7 +664,28 @@ class SafarRepository {
           'pihk_number, created_at, owner:owner_profile_id(full_name, phone, role)',
         )
         .order('created_at', ascending: false);
-    return {'summary': const {}, 'items': _rows(data)};
+    final rows = _rows(data);
+    Map<String, Map<String, dynamic>> counts = const {};
+    try {
+      final countRows = _rows(
+        await _client.rpc('get_travel_jamaah_counts'),
+      );
+      counts = {
+        for (final row in countRows)
+          if (row['travel_id'] != null) '${row['travel_id']}': row,
+      };
+    } catch (_) {
+      counts = const {};
+    }
+    final items = rows.map((row) {
+      final count = counts[row['id']] ?? const <String, dynamic>{};
+      return {
+        ...row,
+        'jamaah_count': _countValue(count['jamaah_count']),
+        'package_count': _countValue(count['package_count']),
+      };
+    }).toList();
+    return {'summary': const {}, 'items': items};
   }
 
   Future<Map<String, dynamic>> loadTravelOperationalSummary(
@@ -644,14 +733,6 @@ class SafarRepository {
     };
   }
 
-  Future<Map<String, dynamic>> _loadUsers() async {
-    final data = await _client
-        .from('profiles')
-        .select('id, full_name, role, phone, created_at')
-        .order('created_at', ascending: false);
-    return {'summary': const {}, 'items': _rows(data)};
-  }
-
   Future<Map<String, dynamic>> _ownedTravel(String profileId) async {
     final travel = await travelForOwner(profileId);
     if (travel == null) {
@@ -689,6 +770,394 @@ class SafarRepository {
       await _client.from('jamaah').select('id').eq('package_id', packageId),
     );
     return rows.length;
+  }
+
+  /// Membuat profil Travel milik akun yang masuk. Payload dibatasi allowlist
+  /// web dan status awal selalu `draft` (bukan dari input client).
+  Future<String> createMyTravel({
+    required String profileId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final clean = sanitizeTravelProfilePayload(payload);
+    final nameError = validateTravelProfileName(
+      isCreate: true,
+      name: clean['name'] as String?,
+    );
+    if (nameError != null) throw ArgumentError(nameError);
+    final existing = await travelForOwner(profileId);
+    if (existing != null) {
+      throw StateError('Akun Anda sudah memiliki profil Travel.');
+    }
+    final insert = <String, dynamic>{
+      ...clean,
+      'owner_profile_id': profileId,
+      'verification_status': 'draft',
+    };
+    final slug = (insert['slug'] as String?)?.trim() ?? '';
+    if (slug.isEmpty) {
+      insert['slug'] = defaultTravelSlug(
+        clean['name'] as String,
+        timestampMs: DateTime.now().millisecondsSinceEpoch,
+      );
+    }
+    try {
+      final inserted = await _client
+          .from('travels')
+          .insert(insert)
+          .select('id')
+          .single();
+      return inserted['id'] as String;
+    } on PostgrestException catch (error) {
+      throw StateError('Gagal membuat profil Travel: ${error.message}');
+    }
+  }
+
+  /// Memperbarui profil Travel milik akun. Field verifikasi, kepemilikan, dan
+  /// path storage tidak pernah dikirim dari client.
+  Future<void> updateMyTravel({
+    required String profileId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final clean = sanitizeTravelProfilePayload(payload);
+    if (clean.containsKey('name')) {
+      final nameError = validateTravelProfileName(
+        isCreate: false,
+        name: clean['name'] as String?,
+      );
+      if (nameError != null) throw ArgumentError(nameError);
+    }
+    final existing = await getMyTravel(profileId);
+    if (existing == null) throw StateError('Profil Travel belum dibuat.');
+    if (clean.isEmpty) return;
+    try {
+      await _client
+          .from('travels')
+          .update(clean)
+          .eq('id', existing['id'] as String)
+          .eq('owner_profile_id', profileId)
+          .select('id')
+          .single();
+    } on PostgrestException catch (error) {
+      throw StateError('Gagal memperbarui profil Travel: ${error.message}');
+    }
+  }
+
+  /// Mengunggah logo Travel ke bucket publik `travel-logos` dan menyimpan
+  /// path-nya. Berkas dihapus kembali bila pembaruan database gagal.
+  Future<String> uploadTravelLogo({
+    required String profileId,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    validateTravelFile(kind: 'logo', fileName: fileName, size: bytes.length);
+    final extension = _extensionOf(fileName);
+    final travel = await _ownedTravel(profileId);
+    final travelId = travel['id'] as String;
+    final path =
+        '$travelId/logo_${DateTime.now().millisecondsSinceEpoch}.$extension';
+    await _client.storage
+        .from('travel-logos')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: false,
+            contentType: _contentType(extension),
+          ),
+        );
+    try {
+      await _client
+          .from('travels')
+          .update({'logo_path': path})
+          .eq('id', travelId)
+          .eq('owner_profile_id', profileId)
+          .select('id')
+          .single();
+    } catch (error) {
+      try {
+        await _client.storage.from('travel-logos').remove([path]);
+      } catch (_) {
+        // Abaikan kegagalan pembersihan agar error utama tetap dilaporkan.
+      }
+      rethrow;
+    }
+    return path;
+  }
+
+  /// Mengunggah dokumen legalitas ke bucket privat `travel-assets` dan
+  /// menyimpan path-nya. Rollback berkas bila update database gagal.
+  Future<String> uploadTravelLegalDocument({
+    required String profileId,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    validateTravelFile(kind: 'legal', fileName: fileName, size: bytes.length);
+    final extension = _extensionOf(fileName);
+    final travel = await _ownedTravel(profileId);
+    final travelId = travel['id'] as String;
+    final path =
+        '$travelId/legal_${DateTime.now().millisecondsSinceEpoch}.$extension';
+    await _client.storage
+        .from('travel-assets')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: false,
+            contentType: _contentType(extension),
+          ),
+        );
+    try {
+      await _client
+          .from('travels')
+          .update({'legal_doc_path': path})
+          .eq('id', travelId)
+          .eq('owner_profile_id', profileId)
+          .select('id')
+          .single();
+    } catch (error) {
+      try {
+        await _client.storage.from('travel-assets').remove([path]);
+      } catch (_) {
+        // Abaikan kegagalan pembersihan agar error utama tetap dilaporkan.
+      }
+      rethrow;
+    }
+    return path;
+  }
+
+  /// Mengajukan verifikasi profil Travel. Hanya status `draft`/`rejected` yang
+  /// boleh diajukan, dengan syarat nama, telepon, alamat, dan dokumen legalitas.
+  Future<void> submitTravelForVerification({required String profileId}) async {
+    final travel = await getMyTravel(profileId);
+    if (travel == null) {
+      throw StateError(
+        'Silakan simpan profil Travel terlebih dahulu sebelum mengajukan verifikasi.',
+      );
+    }
+    final status = _textValue(travel['verification_status']);
+    if (status != 'draft' && status != 'rejected') {
+      throw StateError(
+        'Pengajuan verifikasi tidak dapat dilakukan saat status '
+        '"${status.isEmpty ? '-' : status}".',
+      );
+    }
+    if (_textValue(travel['name']).trim().isEmpty ||
+        _textValue(travel['phone']).trim().isEmpty ||
+        _textValue(travel['address']).trim().isEmpty) {
+      throw StateError(
+        'Nama biro, nomor telepon, dan alamat wajib dilengkapi sebelum '
+        'mengajukan verifikasi.',
+      );
+    }
+    if (_textValue(travel['legal_doc_path']).trim().isEmpty) {
+      throw StateError(
+        'Dokumen legalitas (PPIU/PIHK) wajib diunggah sebelum mengajukan '
+        'verifikasi.',
+      );
+    }
+    await _client
+        .from('travels')
+        .update({'verification_status': 'pending'})
+        .eq('id', travel['id'] as String)
+        .eq('owner_profile_id', profileId)
+        .select('id')
+        .single();
+  }
+
+  /// Mengajukan izin PPIU/PIHK baru ke verifikator. Status selalu `pending`
+  /// dan path dokumen selalu berada di folder Travel pemilik.
+  Future<String> submitTravelLicense({
+    required String profileId,
+    required String licenseType,
+    required String licenseNumber,
+    String? issuedAt,
+    required String expiresAt,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final clean = sanitizeTravelLicensePayload({
+      'license_type': licenseType,
+      'license_number': licenseNumber,
+      'issued_at': issuedAt,
+      'expires_at': expiresAt,
+    });
+    validateTravelFile(kind: 'legal', fileName: fileName, size: bytes.length);
+    final travel = await getMyTravel(profileId);
+    if (travel == null) {
+      throw StateError(
+        'Simpan profil Travel terlebih dahulu sebelum mengajukan izin.',
+      );
+    }
+    final travelId = travel['id'] as String;
+    final type = clean['license_type'] as String;
+    final extension = _extensionOf(fileName);
+    final path =
+        '$travelId/licenses/${type.toLowerCase()}_${DateTime.now().millisecondsSinceEpoch}.$extension';
+    await _client.storage
+        .from('travel-assets')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: false,
+            contentType: _contentType(extension),
+          ),
+        );
+    try {
+      final inserted = await _client
+          .from('travel_licenses')
+          .insert({
+            'travel_id': travelId,
+            'license_type': type,
+            'license_number': clean['license_number'],
+            'issued_at': clean['issued_at'],
+            'expires_at': clean['expires_at'],
+            'document_path': path,
+            'status': 'pending',
+          })
+          .select('id')
+          .single();
+      return inserted['id'] as String;
+    } catch (error) {
+      try {
+        await _client.storage.from('travel-assets').remove([path]);
+      } catch (_) {
+        // Abaikan kegagalan pembersihan agar error utama tetap dilaporkan.
+      }
+      rethrow;
+    }
+  }
+
+  /// Menghapus pengajuan izin milik Travel hanya saat masih pending, ditolak,
+  /// atau kedaluwarsa, lalu membersihkan dokumen privatnya.
+  Future<void> deleteTravelLicense({
+    required String profileId,
+    required String licenseId,
+  }) async {
+    final cleanId = licenseId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('ID izin tidak valid.');
+    final travel = await _ownedTravel(profileId);
+    final travelId = travel['id'] as String;
+    final row = await _client
+        .from('travel_licenses')
+        .select('id, document_path, status')
+        .eq('id', cleanId)
+        .eq('travel_id', travelId)
+        .maybeSingle();
+    if (row == null) {
+      throw StateError('Pengajuan izin tidak ditemukan.');
+    }
+    final validation = validateDeleteTravelLicense(row['status'] as String?);
+    if (validation != null) throw StateError(validation);
+    await _client
+        .from('travel_licenses')
+        .delete()
+        .eq('id', cleanId)
+        .eq('travel_id', travelId)
+        .select('id')
+        .single();
+    final documentPath = _textValue(row['document_path']).trim();
+    if (documentPath.isNotEmpty) {
+      try {
+        await _client.storage.from('travel-assets').remove([documentPath]);
+      } catch (_) {
+        // Baris izin sudah terhapus; kegagalan cleanup storage tidak fatal.
+      }
+    }
+  }
+
+  /// URL publik logo Travel dari bucket `travel-logos`.
+  String? travelLogoUrl(String? path) {
+    final clean = (path ?? '').trim();
+    if (clean.isEmpty) return null;
+    return _client.storage.from('travel-logos').getPublicUrl(clean);
+  }
+
+  /// Mencatat pembayaran tunai (cash) yang langsung berstatus `verified`.
+  /// Jamaah wajib milik tenant Travel dan nominal mengikuti sisa tagihan.
+  Future<void> submitCash({
+    required String profileId,
+    required String jamaahId,
+    required String paymentType,
+    required num amount,
+    String? installmentTermId,
+    String? paymentDate,
+    String? notes,
+  }) async {
+    final cleanJamaahId = jamaahId.trim();
+    if (cleanJamaahId.isEmpty) {
+      throw ArgumentError('Pilih jamaah sebelum mencatat pembayaran.');
+    }
+    final cleanType = paymentType.trim();
+    if (cleanType != 'installment' && cleanType != 'full') {
+      throw ArgumentError('Jenis pembayaran tidak valid.');
+    }
+    final cleanDate = sanitizeCashPaymentDate(paymentDate);
+    final cleanNotes = sanitizeCashNotes(notes);
+    final travel = await _ownedTravel(profileId);
+    final travelId = travel['id'] as String;
+    final jamaah = await _client
+        .from('jamaah')
+        .select('id, travel_id')
+        .eq('id', cleanJamaahId)
+        .maybeSingle();
+    if (jamaah == null || jamaah['travel_id'] != travelId) {
+      throw StateError(
+        'Data jamaah tidak ditemukan atau bukan milik Travel Anda.',
+      );
+    }
+    final billing = await _client
+        .from('v_jamaah_billing_summary')
+        .select('sisa_tagihan')
+        .eq('jamaah_id', cleanJamaahId)
+        .maybeSingle();
+    final remaining = billing == null ? 0.0 : _numValue(billing['sisa_tagihan']);
+    final validation = validateCashPayment(
+      paymentType: cleanType,
+      amount: amount,
+      remaining: remaining,
+    );
+    if (validation != null) throw ArgumentError(validation);
+
+    final cleanTermId = (installmentTermId ?? '').trim();
+    String? termId;
+    if (cleanTermId.isNotEmpty) {
+      if (cleanType != 'installment') {
+        throw ArgumentError(
+          'Pembayaran bayar penuh tidak dapat dialokasikan ke termin cicilan.',
+        );
+      }
+      final term = await _client
+          .from('v_installment_terms_summary')
+          .select('*')
+          .eq('term_id', cleanTermId)
+          .maybeSingle();
+      final termError = validateTermPaymentEligibility(
+        term == null ? null : Map<String, dynamic>.from(term),
+        jamaahId: cleanJamaahId,
+        amount: amount,
+      );
+      if (termError != null) throw ArgumentError(termError);
+      termId = cleanTermId;
+    }
+    final verifierId = _client.auth.currentUser?.id ?? profileId;
+    await _client
+        .from('payments')
+        .insert({
+          'jamaah_id': cleanJamaahId,
+          'installment_term_id': termId,
+          'amount': amount,
+          'payment_type': cleanType,
+          'payment_method': 'cash',
+          'payment_date': cleanDate,
+          'status': 'verified',
+          'admin_notes': cleanNotes,
+          'verified_by': verifierId,
+          'verified_at': DateTime.now().toIso8601String(),
+        })
+        .select('id')
+        .single();
   }
 
   /// Travel membuat paket baru. `travel_id` selalu diambil dari kepemilikan
@@ -1252,6 +1721,21 @@ class SafarRepository {
   static List<Map<String, dynamic>> _rows(dynamic data) => (data as List)
       .map((row) => Map<String, dynamic>.from(row as Map))
       .toList();
+
+  static String _textValue(dynamic value) => value == null ? '' : '$value';
+
+  static num _numValue(dynamic value) =>
+      value is num ? value : num.tryParse('${value ?? ''}') ?? 0;
+
+  static int _countValue(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse('${value ?? ''}') ?? 0;
+  }
+
+  static String _extensionOf(String fileName) => fileName.contains('.')
+      ? fileName.split('.').last.toLowerCase()
+      : '';
 
   static String _contentType(String extension) => switch (extension) {
     'pdf' => 'application/pdf',

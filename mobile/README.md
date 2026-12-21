@@ -91,6 +91,48 @@ SAFAR AI di README utama). API key tidak boleh dimasukkan ke aplikasi/APK.
   error state menampilkan pesan ramah dan tombol **Coba lagi**, empty state
   memakai kartu berikon dan judul yang konsisten.
 
+## Penyelarasan fitur dengan web (Tahap 2)
+
+- **Akun Travel (Platform Admin)**: tab **Pengguna** menjadi direktori **Akun Travel**
+  dengan pencarian (nama, pemilik, email, telepon, slug), filter status
+  (`draft`/`pending`/`verified`/`rejected`/`suspended`), dan penghitung jamaah/paket
+  per Travel dari RPC `get_travel_jamaah_counts`. Aksi **Jamaah** membuka daftar
+  jamaah hanya-baca (RPC `get_platform_travel_jamaah`, tanpa NIK/paspor/kontak/
+  dokumen) dan **Detail** mempertahankan aksi penangguhan Travel terverifikasi.
+- **Pencarian & filter marketplace Jamaah**: tab **Paket** menampilkan direktori
+  Travel terverifikasi dari RPC `get_public_travels` (urut nama, pencarian nama/
+  alamat/nomor izin, tanpa data kontak) sebelum paket dipilih; tombol **Lihat Paket
+  Travel** memfilter paket berdasarkan `travel_id` Travel tersebut, lalu dapat
+  kembali ke daftar Travel. Bila direktori kosong, seksi marketplace tidak tampil
+  dan katalog paket tetap berjalan seperti sebelumnya.
+- **Catat Pembayaran Cash (Travel)**: tombol **Catat Pembayaran Cash** pada halaman
+  **Riwayat Transaksi Keuangan** membuka sheet berisi pilihan jamaah dari
+  `v_jamaah_billing_summary` (nama, paket, sisa tagihan), mode **Cicilan** atau
+  **Bayar Penuh (Pelunasan Otomatis)**, pilihan alokasi termin opsional dari
+  `v_installment_terms_summary`, validasi nominal/tanggal/termin yang sama dengan
+  web, dan penyimpanan ke `payments` berstatus `verified` (metode `cash`). Jamaah
+  lunas ditampilkan nonaktif; validasi & RLS server tetap berlaku.
+- **Riwayat transaksi keuangan (Travel)**: halaman **Pembayaran** menjadi
+  **Riwayat Transaksi Keuangan** berisi seluruh `payments` milik tenant (transfer
+  bank maupun tunai), ringkasan jumlah menunggu verifikasi vs terverifikasi,
+  pencarian nama jamaah/referensi/bank, filter status, seksi cicilan & jatuh tempo
+  dari `v_installment_terms_summary`, bukti transfer privat via signed URL, serta
+  aksi verifikasi/tolak untuk transfer berstatus `pending`.
+- **Profil & Verifikasi Travel**: tab **Profil** untuk role Travel menjadi
+  **Profil & Verifikasi Travel** dengan formulir Informasi Biro Perjalanan
+  (allowlist `sanitizeTravelProfilePayload`; `owner_profile_id`,
+  `verification_status`, dan field kepemilikan lain tidak pernah dikirim), unggah
+  logo ke bucket publik `travel-logos` (maks. 2 MB) dan dokumen legalitas ke bucket
+  privat `travel-assets` (maks. 5 MB), tombol **Ajukan Verifikasi** hanya untuk
+  status `draft`/`rejected`, serta daftar & pengajuan izin PPIU/PIHK
+  (`travel_licenses`) dengan penanda status dan penghapusan izin
+  `pending`/`rejected`/`expired`.
+- **Validasi & test**: aturan Tahap 2 ditempatkan di
+  `lib/core/validation/travel_payload.dart` dan `cash_payment_payload.dart`, sheet
+  pembayaran tunai di `lib/pages/cash_payment_sheet.dart`, dan bagian profil Travel
+  di `lib/pages/travel_profile_section.dart`. Seluruh test (`flutter test`) lulus
+  `69/69` dan `flutter analyze` bersih.
+
 ## Pengelolaan paket, jadwal, dan jamaah (Travel)
 
 Role `travel` dapat mengelola data milik tenantnya langsung dari Android dengan
@@ -124,10 +166,10 @@ APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
 `--dart-define` proyek Supabase aktif dan menggunakan signing debug untuk
 kebutuhan prototipe; bukan untuk publikasi Google Play.
 
-- Build terakhir: 20 Desember 2026, `1.0.0+1`
-- Ukuran: 56.191.312 byte (± 53,6 MB)
-- SHA-256: `a7adfa677016179fd50f22fbc20ecc80fc9092dd15d52548ef43f42f42894ae2`
-- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, booking paket jamaah via RPC `create_booking_request` + daftar pesanan, edit profil jamaah dengan allowlist web (NIK read-only), CRUD paket/jadwal/jamaah untuk Travel, moderasi publikasi paket + penangguhan Travel terverifikasi untuk Platform Admin, penyelarasan UI Tahap 1 (heading/label web, badge unread & Semua dibaca, filter notifikasi peran, waktu relatif, status badge, empty/error state), SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
+- Build terakhir: 21 Desember 2026, `1.0.0+1`
+- Ukuran: 56.880.040 byte (± 54,2 MB)
+- SHA-256: `0cc53b8976719c1b53f589813cb2ac3df9a557fe78f56dab4ab35dd655b3bab0`
+- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, booking paket jamaah via RPC `create_booking_request` + daftar pesanan, edit profil jamaah dengan allowlist web (NIK read-only), CRUD paket/jadwal/jamaah untuk Travel, moderasi publikasi paket + penangguhan Travel terverifikasi untuk Platform Admin, Tahap 1 penyelarasan UI (heading/label web, badge unread & Semua dibaca, filter notifikasi peran, waktu relatif, status badge, empty/error state), Tahap 2 (Akun Travel untuk Platform Admin + daftar jamaah read-only, pencarian/filter marketplace Travel-first, Catat Pembayaran Cash, Riwayat Transaksi Keuangan Travel, Profil & Verifikasi Travel dengan logo/legalitas/izin PPIU-PIHK), SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
 
 Setelah `flutter build apk --release` selesai, salin
 `build/app/outputs/flutter-apk/app-release.apk` ke

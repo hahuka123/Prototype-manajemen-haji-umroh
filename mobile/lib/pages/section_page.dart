@@ -8,10 +8,13 @@ import '../core/error_message.dart';
 import '../core/theme/app_theme.dart';
 import '../core/validation/input_validation.dart';
 import '../core/validation/management_payload.dart';
+import '../core/validation/travel_payload.dart';
 import '../data/repositories/safar_repository.dart';
 import 'booking_sheet.dart';
+import 'cash_payment_sheet.dart';
 import 'management_sheets.dart';
 import 'profile_editor_sheet.dart';
+import 'travel_profile_section.dart';
 
 class SectionPage extends StatefulWidget {
   const SectionPage({
@@ -37,6 +40,12 @@ class SectionPage extends StatefulWidget {
 
 class _SectionPageState extends State<SectionPage> {
   late Future<Map<String, dynamic>> _data;
+  String _accountSearch = '';
+  String _accountStatus = 'all';
+  String _paymentSearch = '';
+  String _paymentFilterStatus = 'all';
+  String _marketSearch = '';
+  String _selectedMarketTravelId = '';
 
   @override
   void initState() {
@@ -138,14 +147,30 @@ class _SectionPageState extends State<SectionPage> {
               if (widget.section == 'Beranda')
                 _buildDashboard(summary, data, items)
               else if (widget.section == 'Profil')
-                _buildProfile(summary, items)
+                widget.role == 'travel'
+                    ? TravelProfileSection(
+                        repository: widget.repository,
+                        profileId: widget.profile['id'] as String,
+                        travel: items.isEmpty ? null : items.first,
+                        licenses: _rows(data['licenses']),
+                        onChanged: _reload,
+                      )
+                    : _buildProfile(summary, items)
               else if (widget.section == 'Paket')
                 _buildPackages(data, items)
               else if (widget.section == 'Dokumen')
                 _buildDocuments(items)
               else if (widget.section == 'Tagihan' ||
                   widget.section == 'Pembayaran')
-                _buildPayments(summary, items, _rows(data['terms']))
+                _buildPayments(
+                  summary,
+                  items,
+                  _rows(data['terms']),
+                  _rows(data['billing']),
+                )
+              else if (widget.section == 'Pengguna' &&
+                  widget.role == 'platform_admin')
+                _buildTravelAccounts(items)
               else if (widget.section == 'Jadwal' &&
                   widget.role == 'travel')
                 _buildTravelSchedules(data, items)
@@ -169,7 +194,9 @@ class _SectionPageState extends State<SectionPage> {
       'platform_admin' => 'Ringkasan SAFAR',
       _ => 'Assalamu’alaikum',
     },
-    'Profil' => 'Profil Saya',
+    'Profil' => widget.role == 'travel'
+        ? 'Profil & Verifikasi Travel'
+        : 'Profil Saya',
     'Jamaah' => 'Manajemen Data Jamaah',
     'Paket' => switch (widget.role) {
       'travel' => 'Manajemen Paket Perjalanan',
@@ -179,15 +206,17 @@ class _SectionPageState extends State<SectionPage> {
     'Dokumen' => widget.role == 'jamaah'
         ? 'Dokumen Persyaratan Ibadah'
         : 'Verifikasi Dokumen Jamaah',
-    'Tagihan' || 'Pembayaran' => widget.role == 'jamaah'
-        ? 'Rincian Pembayaran & Tagihan'
-        : 'Verifikasi Pembayaran Transfer Bank',
+    'Tagihan' || 'Pembayaran' => switch (widget.role) {
+      'jamaah' => 'Rincian Pembayaran & Tagihan',
+      'travel' => 'Riwayat Transaksi Keuangan',
+      _ => 'Verifikasi Pembayaran Transfer Bank',
+    },
     'Jadwal' => widget.role == 'travel'
         ? 'Jadwal & Agenda Perjalanan'
         : 'Jadwal & Agenda Perjalanan Ibadah',
     'Notifikasi' => 'Notifikasi',
     'Travel' => 'Manajemen Travel',
-    'Pengguna' => 'Pengguna SAFAR',
+    'Pengguna' => 'Akun Travel',
     _ => 'SAFAR',
   };
 
@@ -208,15 +237,27 @@ class _SectionPageState extends State<SectionPage> {
         'Pantau informasi paket dan status publikasi yang tersimpan di platform.',
       _ => 'Informasi paket perjalanan.',
     },
-    'Profil' => widget.role == 'jamaah'
-        ? 'Kelola informasi akun Anda. Data kependudukan diminta saat memesan paket.'
-        : 'Informasi akun dan profil Travel Anda.',
+    'Profil' => switch (widget.role) {
+      'jamaah' =>
+        'Kelola informasi akun Anda. Data kependudukan diminta saat memesan paket.',
+      'travel' =>
+        'Kelola informasi biro perjalanan, unggah izin PPIU/PIHK, dan ajukan '
+            'verifikasi ke Kemenhaj/Kemenag melalui SAFAR.',
+      _ => 'Informasi akun dan profil Travel Anda.',
+    },
     'Dokumen' => widget.role == 'jamaah'
         ? 'Pantau kelengkapan berkas fisik dan digital persyaratan pendaftaran haji/umroh Anda.'
         : 'Periksa dokumen jamaah yang menunggu verifikasi.',
-    'Tagihan' || 'Pembayaran' => widget.role == 'jamaah'
-        ? 'Transparansi informasi pelunasan paket haji/umroh Anda secara real-time.'
-        : 'Tinjau bukti struk transfer yang diajukan oleh jamaah sebelum diakui sebagai pembayaran sah.',
+    'Tagihan' || 'Pembayaran' => switch (widget.role) {
+      'jamaah' =>
+        'Transparansi informasi pelunasan paket haji/umroh Anda secara real-time.',
+      'travel' =>
+        'Catatan seluruh pembayaran paket haji dan umroh baik melalui transfer '
+            'bank maupun tunai (cash).',
+      _ =>
+        'Tinjau bukti struk transfer yang diajukan oleh jamaah sebelum diakui '
+            'sebagai pembayaran sah.',
+    },
     'Jadwal' => widget.role == 'travel'
         ? 'Kelola rangkaian jadwal harian, manasik, dan rute perjalanan ibadah untuk setiap paket haji/umroh.'
         : 'Rangkaian itinerary harian perjalanan ibadah khusus untuk paket yang Anda ikuti.',
@@ -225,7 +266,9 @@ class _SectionPageState extends State<SectionPage> {
       'Kelola jamaah Travel ini, tinjau dokumen terverifikasi, dan pantau kesiapan keberangkatan.',
     'Travel' =>
       'Tinjau data biro perjalanan, pantau jumlah jamaah terdaftar, dan tindak lanjuti status verifikasi.',
-    'Pengguna' => 'Daftar akun pengguna SAFAR dan perannya.',
+    'Pengguna' =>
+      'Direktori Akun: Kelola akun biro perjalanan. Untuk melihat jamaah, buka '
+          'detail Travel dalam mode hanya baca.',
     _ => 'Informasi dari akun SAFAR yang terhubung.',
   };
 
@@ -442,6 +485,21 @@ class _SectionPageState extends State<SectionPage> {
     );
     final orders = _rows(data['orders']);
     final ordersNotice = data['orders_notice'] as String?;
+    final travels = [..._rows(data['travels'])]
+      ..sort((a, b) => _textOf(a['name']).compareTo(_textOf(b['name'])));
+    final hasMarketplace = travels.isNotEmpty;
+    Map<String, dynamic>? selectedTravel;
+    if (hasMarketplace && _selectedMarketTravelId.isNotEmpty) {
+      for (final travel in travels) {
+        if ('${travel['id'] ?? ''}' == _selectedMarketTravelId) {
+          selectedTravel = travel;
+          break;
+        }
+      }
+    }
+    final visiblePackages = selectedTravel == null
+        ? items
+        : packagesForTravel(items, _selectedMarketTravelId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -460,11 +518,37 @@ class _SectionPageState extends State<SectionPage> {
           ),
           const SizedBox(height: 18),
         ],
-        const _SectionTitle('Jelajahi paket'),
-        if (items.isEmpty)
-          const _EmptyCard(message: 'Belum ada paket yang tayang saat ini.')
+        if (hasMarketplace) ...[
+          _buildMarketplaceTravels(travels),
+          const SizedBox(height: 18),
+        ],
+        _SectionTitle(
+          selectedTravel == null
+              ? 'Jelajahi paket'
+              : 'Paket ${selectedTravel['name'] ?? 'Travel'}',
+        ),
+        if (selectedTravel != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: TextButton.icon(
+                key: const Key('marketplace-back-to-travels'),
+                onPressed: () =>
+                    setState(() => _selectedMarketTravelId = ''),
+                icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                label: const Text('Kembali ke daftar Travel'),
+              ),
+            ),
+          ),
+        if (visiblePackages.isEmpty)
+          _EmptyCard(
+            message: selectedTravel == null
+                ? 'Belum ada paket yang tayang saat ini.'
+                : 'Belum ada paket tayang dari Travel ini.',
+          )
         else
-          ...items.map(
+          ...visiblePackages.map(
             (item) => _PackageCard(
               package: item,
               onBook: () => _openBookingSheet(item),
@@ -487,6 +571,216 @@ class _SectionPageState extends State<SectionPage> {
           style: TextStyle(color: AppTheme.muted, fontSize: 11.5, height: 1.45),
         ),
       ],
+    );
+  }
+
+  Widget _buildMarketplaceTravels(List<Map<String, dynamic>> travels) {
+    final filtered = filterPublicTravels(travels, _marketSearch);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Marketplace Travel Haji & Umrah'),
+        const Text(
+          'Pilih Travel terverifikasi terlebih dahulu, lalu lihat paket yang '
+          'tersedia di halaman Travel tersebut.',
+          style: TextStyle(color: AppTheme.muted, fontSize: 12, height: 1.45),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('marketplace-travel-search'),
+          onChanged: (value) {
+            setState(() {
+              _marketSearch = value;
+              if (_selectedMarketTravelId.isNotEmpty &&
+                  !filterPublicTravels(travels, value).any(
+                    (travel) =>
+                        '${travel['id'] ?? ''}' == _selectedMarketTravelId,
+                  )) {
+                _selectedMarketTravelId = '';
+              }
+            });
+          },
+          decoration: const InputDecoration(
+            hintText: 'Cari nama Travel, alamat, atau nomor izin...',
+            prefixIcon: Icon(Icons.search_rounded, size: 20),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (filtered.isEmpty)
+          const _EmptyCard(
+            title: 'Tidak Ada Travel yang Cocok',
+            message: 'Ubah kata kunci pencarian untuk melihat Travel lainnya.',
+          )
+        else
+          ...filtered.map(_marketplaceTravelCard),
+      ],
+    );
+  }
+
+  Widget _marketplaceTravelCard(Map<String, dynamic> travel) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final id = '${travel['id'] ?? ''}';
+    final selected = id.isNotEmpty && id == _selectedMarketTravelId;
+    final description = travel['description']?.toString().trim() ?? '';
+    final address = travel['address']?.toString().trim() ?? '';
+    final ppiu = travel['ppiu_number']?.toString().trim() ?? '';
+    final pihk = travel['pihk_number']?.toString().trim() ?? '';
+    final permit = ppiu.isNotEmpty
+        ? 'PPIU: $ppiu'
+        : pihk.isNotEmpty
+        ? 'PIHK: $pihk'
+        : 'Belum tersedia';
+    final packageCount = _number(travel['published_package_count']).round();
+    final rating = _number(travel['average_rating']);
+    final reviewCount = _number(travel['review_count']).round();
+    final logoPath = travel['logo_path']?.toString().trim() ?? '';
+    final logoUrl = logoPath.isEmpty
+        ? null
+        : widget.repository.travelLogoUrl(logoPath);
+
+    Widget infoLine(IconData icon, String label) => Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 14, color: AppTheme.muted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppTheme.secondaryInk,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: selected ? AppTheme.green : AppTheme.border,
+          width: selected ? 1.6 : 1,
+        ),
+        boxShadow: AppTheme.softShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: logoUrl == null
+                    ? Container(
+                        width: 48,
+                        height: 48,
+                        color: accent.withValues(alpha: 0.1),
+                        child: Icon(
+                          Icons.apartment_rounded,
+                          color: accent,
+                          size: 22,
+                        ),
+                      )
+                    : Image.network(
+                        logoUrl,
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          width: 48,
+                          height: 48,
+                          color: AppTheme.canvas,
+                          child: const Icon(
+                            Icons.apartment_rounded,
+                            color: AppTheme.muted,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      travel['name']?.toString() ?? 'Travel',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: AppTheme.ink,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        const _PackageTag(
+                          label: 'Travel Terverifikasi',
+                          color: AppTheme.green,
+                        ),
+                        _PackageTag(
+                          label: '$packageCount paket',
+                          color: accent,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            description.isEmpty
+                ? 'Deskripsi Travel belum tersedia.'
+                : description,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppTheme.secondaryInk,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 8),
+          infoLine(
+            Icons.place_outlined,
+            address.isEmpty ? 'Alamat belum tersedia' : address,
+          ),
+          infoLine(Icons.verified_outlined, permit),
+          if (rating > 0)
+            infoLine(
+              Icons.star_rounded,
+              '${rating.toStringAsFixed(1)} ($reviewCount ulasan)',
+            ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            key: ValueKey('marketplace-view-packages-$id'),
+            onPressed: id.isEmpty
+                ? null
+                : () => setState(() => _selectedMarketTravelId = id),
+            style: FilledButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+            ),
+            icon: const Icon(Icons.flight_takeoff_rounded, size: 17),
+            label: const Text('Lihat Paket Travel'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -943,6 +1237,7 @@ class _SectionPageState extends State<SectionPage> {
     Map<String, dynamic> summary,
     List<Map<String, dynamic>> items,
     List<Map<String, dynamic>> terms,
+    List<Map<String, dynamic>> billing,
   ) {
     if (widget.role == 'jamaah') {
       final remaining = _number(summary['sisa_tagihan']);
@@ -1012,74 +1307,462 @@ class _SectionPageState extends State<SectionPage> {
         ],
       );
     }
+    return _buildTravelPayments(items, terms, billing);
+  }
+
+  String _paymentJamaahName(Map<String, dynamic> payment) {
+    final direct = payment['jamaah_name']?.toString().trim() ?? '';
+    if (direct.isNotEmpty) return direct;
+    final jamaah = _asMap(payment['jamaah']);
+    final profiles = _asMap(jamaah['profiles']);
+    final name = profiles['full_name']?.toString().trim() ?? '';
+    return name.isEmpty ? 'Jamaah' : name;
+  }
+
+  String _paymentTypeLabel(dynamic type) {
+    final value = type?.toString().trim().toLowerCase() ?? '';
+    return switch (value) {
+      'full' => 'Bayar Penuh',
+      'installment' => 'Cicilan',
+      '' => '-',
+      _ => value,
+    };
+  }
+
+  String _paymentMethodLabel(Map<String, dynamic> payment) {
+    final method = payment['payment_method']?.toString().trim().toLowerCase() ?? '';
+    final bank = payment['bank_name']?.toString().trim() ?? '';
+    return switch (method) {
+      'transfer' => bank.isEmpty ? 'Transfer Bank' : 'Transfer Bank ($bank)',
+      'cash' => 'Tunai (Cash)',
+      '' => '-',
+      _ => method,
+    };
+  }
+
+  Widget _buildTravelPayments(
+    List<Map<String, dynamic>> items,
+    List<Map<String, dynamic>> terms,
+    List<Map<String, dynamic>> billing,
+  ) {
+    final pendingCount = items
+        .where((item) => _textOf(item['status']) == 'pending')
+        .length;
+    final verifiedCount = items
+        .where((item) => _textOf(item['status']) == 'verified')
+        .length;
+    final query = _paymentSearch.trim().toLowerCase();
+    final filtered = items.where((payment) {
+      final status = _textOf(payment['status']);
+      if (_paymentFilterStatus != 'all' && status != _paymentFilterStatus) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return [
+        _paymentJamaahName(payment),
+        payment['reference_number'],
+        payment['bank_name'],
+      ].any((value) => _textOf(value).contains(query));
+    }).toList();
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Container(
+          key: const Key('payment-summary'),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppTheme.border),
+          ),
+          child: Text(
+            '$pendingCount menunggu verifikasi · $verifiedCount '
+            'terverifikasi/lunas',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.ink,
+              height: 1.35,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          key: const Key('open-cash-payment-sheet'),
+          onPressed: () => _openCashSheet(billing, terms),
+          icon: const Icon(Icons.payments_outlined, size: 18),
+          label: const Text('Catat Pembayaran Cash'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('payment-search-field'),
+          onChanged: (value) => setState(() => _paymentSearch = value),
+          decoration: const InputDecoration(
+            hintText: 'Cari nama jamaah, referensi, atau bank...',
+            prefixIcon: Icon(Icons.search_rounded, size: 20),
+          ),
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          key: const Key('payment-status-filter'),
+          initialValue: _paymentFilterStatus,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Filter Status'),
+          items: const [
+            DropdownMenuItem(value: 'all', child: Text('Semua Status')),
+            DropdownMenuItem(
+              value: 'pending',
+              child: Text('Menunggu Verifikasi'),
+            ),
+            DropdownMenuItem(
+              value: 'verified',
+              child: Text('Terverifikasi'),
+            ),
+            DropdownMenuItem(value: 'rejected', child: Text('Ditolak')),
+          ],
+          onChanged: (value) =>
+              setState(() => _paymentFilterStatus = value ?? 'all'),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Menampilkan ${filtered.length} dari ${items.length} transaksi. '
+          'Pembayaran berstatus menunggu belum dihitung sebagai pembayaran '
+          'terverifikasi.',
+          style: const TextStyle(
+            color: AppTheme.muted,
+            fontSize: 11.5,
+            height: 1.4,
+          ),
+        ),
         if (terms.isNotEmpty) ...[
+          const SizedBox(height: 16),
           const _SectionTitle('Cicilan dan jatuh tempo'),
           ...terms.map(
             (term) => _DataCard(
               icon: Icons.event_available_outlined,
               title: term['title'] as String? ?? 'Termin',
               subtitle:
-                  'Jatuh tempo ${_date(term['due_date'])} · Target ${_rupiah(term['amount'])}\n'
-                  'Terverifikasi ${_rupiah(term['verified_amount'])} · Sisa ${_rupiah(term['remaining_amount'])}',
+                  'Jatuh tempo ${_date(term['due_date'])} · Target '
+                  '${_rupiah(term['amount'])}\n'
+                  'Terverifikasi ${_rupiah(term['verified_amount'])} · Sisa '
+                  '${_rupiah(term['remaining_amount'])}',
               status: _statusLabel(term['status']),
             ),
           ),
-          const SizedBox(height: 10),
         ],
-        const _SectionTitle('Transfer menunggu verifikasi'),
+        const SizedBox(height: 14),
+        const _SectionTitle('Verifikasi Pembayaran Transfer Bank'),
         if (items.isEmpty)
+          const _EmptyCard(message: 'Belum ada transaksi pembayaran.')
+        else if (filtered.isEmpty)
           const _EmptyCard(
-            message: 'Tidak ada transfer yang menunggu verifikasi.',
+            message:
+                'Tidak ada transaksi yang cocok dengan pencarian atau filter.',
           )
         else
-          ...items.map((payment) {
-            final jamaah = Map<String, dynamic>.from(
-              payment['jamaah'] as Map? ?? const {},
-            );
-            final payer = Map<String, dynamic>.from(
-              jamaah['profiles'] as Map? ?? const {},
-            );
-            return _DataCard(
-              icon: Icons.payments_outlined,
-              title: _rupiah(payment['amount']),
-              subtitle:
-                  '${payer['full_name'] ?? 'Jamaah'} · ${_date(payment['payment_date'])}\n'
-                  '${payment['bank_name'] ?? 'Bank'} · Ref: ${payment['reference_number'] ?? '-'}',
-              status: _paymentStatus(payment['status']),
-              trailing: Row(
+          ...filtered.map(_travelPaymentCard),
+        const SizedBox(height: 6),
+        const Text(
+          'Pembayaran tunai (cash) yang dicatat langsung berstatus '
+          'terverifikasi. Tagihan hanya berkurang berdasarkan pembayaran '
+          'berstatus verified.',
+          style: TextStyle(color: AppTheme.muted, fontSize: 11.5, height: 1.45),
+        ),
+      ],
+    );
+  }
+
+  Widget _travelPaymentCard(Map<String, dynamic> payment) {
+    final status = _textOf(payment['status']);
+    final method = _textOf(payment['payment_method']);
+    final isPendingTransfer = status == 'pending' && method == 'transfer';
+    final notes = payment['admin_notes']?.toString().trim() ?? '';
+    final noteLabel = notes.isNotEmpty
+        ? notes
+        : status == 'pending'
+        ? '-'
+        : 'Sistem/Admin';
+    final rejection = payment['rejection_reason']?.toString().trim() ?? '';
+    final subtitle = [
+      '${_date(payment['payment_date'])} · '
+          '${_paymentTypeLabel(payment['payment_type'])} · '
+          '${_paymentMethodLabel(payment)}',
+      'Catatan: $noteLabel',
+      if (rejection.isNotEmpty) 'Alasan: $rejection',
+    ].join('\n');
+    return _DataCard(
+      icon: Icons.payments_outlined,
+      title: _rupiah(payment['amount']),
+      meta: _paymentJamaahName(payment),
+      subtitle: subtitle,
+      status: _paymentStatus(payment['status']),
+      trailing: isPendingTransfer
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Tinjau bukti transfer',
+                  icon: const Icon(Icons.open_in_new),
+                  onPressed: payment['proof_file_path'] == null
+                      ? null
+                      : () => _openPrivateFile(
+                          'payment-proofs',
+                          payment['proof_file_path'] as String,
+                        ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Verifikasi pembayaran',
+                  onSelected: (value) => _reviewPayment(payment, value),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'verified',
+                      child: Text('Verifikasi pembayaran'),
+                    ),
+                    PopupMenuItem(
+                      value: 'rejected',
+                      child: Text('Tolak pembayaran'),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : null,
+    );
+  }
+
+  Future<void> _openCashSheet(
+    List<Map<String, dynamic>> billing,
+    List<Map<String, dynamic>> terms,
+  ) async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => CashPaymentSheet(
+        repository: widget.repository,
+        profileId: widget.profile['id'] as String,
+        billing: billing,
+        terms: terms,
+      ),
+    );
+    if (message == null || !mounted) return;
+    _showMessage(message);
+    _reload();
+  }
+
+  Widget _buildTravelAccounts(List<Map<String, dynamic>> items) {
+    final query = _accountSearch.trim().toLowerCase();
+    final filtered = items.where((travel) {
+      final status = _textOf(travel['verification_status']);
+      if (_accountStatus != 'all' && status != _accountStatus) return false;
+      if (query.isEmpty) return true;
+      final owner = _asMap(travel['owner']);
+      return [
+        travel['name'],
+        owner['full_name'],
+        travel['email'],
+        travel['phone'],
+        travel['slug'],
+      ].any((value) => _textOf(value).contains(query));
+    }).toList();
+    final filters = const <(String, String)>[
+      ('all', 'Semua Status'),
+      ('draft', 'Draft'),
+      ('pending', 'Menunggu Verifikasi'),
+      ('verified', 'Terverifikasi'),
+      ('rejected', 'Ditolak'),
+      ('suspended', 'Ditangguhkan'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _Notice(
+          message:
+              'Platform Admin hanya melihat jumlah jamaah pada direktori ini. '
+              'Buka aksi Jamaah untuk daftar hanya-baca tanpa NIK, paspor, '
+              'kontak, atau dokumen.',
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('account-search-field'),
+          onChanged: (value) => setState(() => _accountSearch = value),
+          decoration: const InputDecoration(
+            hintText: 'Cari nama, pemilik, email, telepon, atau slug...',
+            prefixIcon: Icon(Icons.search_rounded, size: 20),
+          ),
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          key: const Key('account-status-filter'),
+          initialValue: _accountStatus,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Filter Status'),
+          items: [
+            for (final (value, label) in filters)
+              DropdownMenuItem(value: value, child: Text(label)),
+          ],
+          onChanged: (value) => setState(() => _accountStatus = value ?? 'all'),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Menampilkan ${filtered.length} dari ${items.length} akun Travel',
+          key: const Key('account-count-label'),
+          style: const TextStyle(
+            color: AppTheme.muted,
+            fontSize: 11.5,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (items.isEmpty)
+          const _EmptyCard(
+            title: 'Belum ada akun Travel',
+            message:
+                'Travel yang mendaftar ke SAFAR akan muncul di direktori ini.',
+          )
+        else if (filtered.isEmpty)
+          const _EmptyCard(
+            title: 'Tidak ada Travel yang cocok',
+            message: 'Ubah kata kunci pencarian atau filter status.',
+          )
+        else
+          ...filtered.map(_travelAccountCard),
+      ],
+    );
+  }
+
+  Widget _travelAccountCard(Map<String, dynamic> travel) {
+    final owner = _asMap(travel['owner']);
+    final email = travel['email']?.toString().trim() ?? '';
+    final phone = travel['phone']?.toString().trim() ?? '';
+    final ownerName = owner['full_name']?.toString().trim() ?? '';
+    final jamaahCount = _number(travel['jamaah_count']).round();
+    final packageCount = _number(travel['package_count']).round();
+    final contact = [
+      if (email.isNotEmpty) email,
+      if (phone.isNotEmpty) phone,
+    ].join(' · ');
+    final subtitle = [
+      if (contact.isNotEmpty) contact else 'Kontak belum tersedia',
+      'Pemilik: ${ownerName.isEmpty ? 'Belum tersedia' : ownerName}',
+      '$jamaahCount jamaah · $packageCount paket',
+      'Terdaftar ${_date(travel['created_at'])}',
+    ].join('\n');
+    return _DataCard(
+      icon: Icons.apartment_outlined,
+      title: travel['name']?.toString() ?? 'Travel',
+      meta: travel['slug']?.toString(),
+      subtitle: subtitle,
+      status: _statusLabel(travel['verification_status']),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 36),
+            ),
+            onPressed: () => _showTravelJamaah(travel),
+            child: const Text('Jamaah'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 36),
+            ),
+            onPressed: () => _showTravelDetail(travel),
+            child: const Text('Detail'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showTravelJamaah(Map<String, dynamic> travel) {
+    final future = widget.repository.getPlatformTravelJamaah(
+      travel['id'] as String,
+    );
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(sheetContext).size.height * 0.72,
+        ),
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: future,
+          builder: (context, snapshot) {
+            final Widget content;
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              content = const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            } else if (snapshot.hasError) {
+              content = _Notice(
+                message:
+                    'Daftar jamaah gagal dimuat: ${friendlyError(snapshot.error!)}',
+              );
+            } else {
+              final rows = snapshot.data ?? const <Map<String, dynamic>>[];
+              content = rows.isEmpty
+                  ? const _EmptyCard(
+                      message: 'Belum ada jamaah terdaftar pada Travel ini.',
+                    )
+                  : Column(
+                      children: rows
+                          .map(
+                            (row) => _DataCard(
+                              icon: Icons.person_outline,
+                              title:
+                                  row['full_name']?.toString() ?? 'Jamaah',
+                              subtitle:
+                                  '${row['package_name'] ?? 'Paket belum dipilih'}\n'
+                                  'Terdaftar ${_date(row['registered_at'])}',
+                              status: _statusLabel(row['jamaah_status']),
+                            ),
+                          )
+                          .toList(),
+                    );
+            }
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  IconButton(
-                    tooltip: 'Tinjau bukti transfer',
-                    icon: const Icon(Icons.open_in_new),
-                    onPressed: payment['proof_file_path'] == null
-                        ? null
-                        : () => _openPrivateFile(
-                            'payment-proofs',
-                            payment['proof_file_path'] as String,
-                          ),
+                  Text(
+                    'Jamaah ${travel['name'] ?? 'Travel'}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                      color: AppTheme.ink,
+                    ),
                   ),
-                  PopupMenuButton<String>(
-                    tooltip: 'Verifikasi pembayaran',
-                    onSelected: (value) => _reviewPayment(payment, value),
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(
-                        value: 'verified',
-                        child: Text('Verifikasi pembayaran'),
-                      ),
-                      PopupMenuItem(
-                        value: 'rejected',
-                        child: Text('Tolak pembayaran'),
-                      ),
-                    ],
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Mode hanya baca — tanpa NIK, paspor, kontak, atau dokumen.',
+                    style: TextStyle(
+                      color: AppTheme.muted,
+                      fontSize: 11.5,
+                      height: 1.4,
+                    ),
                   ),
+                  const SizedBox(height: 12),
+                  Flexible(child: SingleChildScrollView(child: content)),
                 ],
               ),
             );
-          }),
-      ],
+          },
+        ),
+      ),
     );
   }
 
@@ -2848,6 +3531,8 @@ List<Map<String, dynamic>> _rows(dynamic value) {
 
 Map<String, dynamic> _asMap(dynamic value) =>
     value is Map ? Map<String, dynamic>.from(value) : const <String, dynamic>{};
+
+String _textOf(dynamic value) => (value ?? '').toString().trim().toLowerCase();
 
 String _timeLabel(dynamic value) {
   final parsed = DateTime.tryParse('$value');
