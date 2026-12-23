@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/supabase_config.dart';
+import '../core/validation/input_validation.dart';
 
 const validSafarRoles = {'platform_admin', 'travel', 'jamaah'};
 const webOnlySafarRoles = {'kemenhaj_verifier'};
@@ -150,6 +151,46 @@ class AuthController extends ChangeNotifier {
       loading = false;
       notifyListeners();
       rethrow;
+    }
+  }
+
+  /// Pendaftaran akun publik baru. Sama dengan `register` pada web SAFAR:
+  /// metadata `full_name`, `phone`, dan `role: 'jamaah'` dikirim ke Supabase
+  /// Auth; trigger `handle_new_user` menetapkan role jamaah secara otoritatif.
+  Future<void> register({
+    required String email,
+    required String password,
+    required String fullName,
+    required String phone,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanName = fullName.trim();
+    final cleanPhone = phone.trim();
+
+    final emailError = InputValidation.email(cleanEmail);
+    if (emailError != null) throw AuthException(emailError);
+    final passwordError = InputValidation.password(password);
+    if (passwordError != null) throw AuthException(passwordError);
+    final nameError = InputValidation.fullName(cleanName);
+    if (nameError != null) throw AuthException(nameError);
+    final phoneError = InputValidation.phoneNumber(cleanPhone);
+    if (phoneError != null) throw AuthException(phoneError);
+
+    error = null;
+    try {
+      await _client.auth.signUp(
+        email: cleanEmail,
+        password: password,
+        data: {
+          'full_name': cleanName,
+          'phone': cleanPhone,
+          'role': 'jamaah',
+        },
+      );
+    } on AuthException {
+      rethrow;
+    } catch (exception) {
+      throw AuthException('Pendaftaran gagal: $exception');
     }
   }
 

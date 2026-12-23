@@ -130,8 +130,50 @@ SAFAR AI di README utama). API key tidak boleh dimasukkan ke aplikasi/APK.
 - **Validasi & test**: aturan Tahap 2 ditempatkan di
   `lib/core/validation/travel_payload.dart` dan `cash_payment_payload.dart`, sheet
   pembayaran tunai di `lib/pages/cash_payment_sheet.dart`, dan bagian profil Travel
-  di `lib/pages/travel_profile_section.dart`. Seluruh test (`flutter test`) lulus
-  `69/69` dan `flutter analyze` bersih.
+  di `lib/pages/travel_profile_section.dart`.
+
+## Penyelarasan fitur dengan web (Tahap 3)
+
+- **Registrasi akun Jamaah**: halaman login memiliki tautan **Daftar sekarang**
+  menuju `RegisterPage`. Pendaftaran memvalidasi nama lengkap, telepon, email,
+  dan kata sandi (min. 6 karakter) lalu memanggil `AuthController.register`
+  (`signUp` dengan role `jamaah`, bukan dari input bebas) dan menampilkan ajakan
+  masuk kembali setelah berhasil. Email yang sudah terdaftar dipetakan ke pesan
+  yang ramah.
+- **Transfer cicilan bertermin**: dialog **Ajukan pembayaran** menampilkan
+  pilihan termin belum lunas dari `v_installment_terms_summary`, default termin
+  pertama yang belum lunas (`status != paid`), opsi
+  **-- Tanpa Termin (Cicilan Bebas) --**, ringkasan target/terbayar
+  sah/menunggu verifikasi/sisa efektif per termin, serta validasi nominal
+  terhadap sisa kewajiban termin dan kuota efektif. Bank default BSI (juga
+  tersedia Mandiri dan BCA), dan `installment_term_id` hanya dikirim untuk
+  pembayaran cicilan bertermin. RPC/trigger serta validasi server tetap menjadi
+  penentu akhir.
+- **Dokumen semua status**: jamaah dapat mengunggah atau mengganti dokumen
+  (`ktp`, `kk`, `passport`, `foto`, `buku-nikah`, `kesehatan`) pada status
+  apa pun dan membuka berkas privat via signed URL. Batas ukuran 5 MB dengan
+  pesan web (`Ukuran berkas melebihi batas 5MB. Silakan kompres atau pilih
+  berkas lain.`) dan format hanya PDF/JPG/PNG; unggahan ulang mengembalikan
+  status ke `Menunggu Verifikasi` dan menghapus catatan lama.
+- **Detail Travel Platform Admin**: menampilkan logo (URL publik `travel-logos`),
+  slug, status, Nomor PPIU/PIHK, alamat, telepon, email, deskripsi, informasi
+  pemilik (nama, telepon, role, waktu verifikasi), catatan penolakan terakhir,
+  ringkasan operasional, serta tombol **Buka Dokumen Legalitas (Signed URL)**
+  untuk path privat `travel-assets` yang wajib berupa UUID Travel dan diawali
+  `$travelId/` (signed URL 300 detik). Penangguhan Travel `verified` tetap
+  membutuhkan alasan wajib.
+- **Pengelolaan termin cicilan Travel**: tombol **Termin** pada kartu jamaah
+  membuka `InstallmentTermsSheet` untuk daftar, tambah, edit, dan hapus termin
+  (`v_installment_terms_summary` + `v_jamaah_billing_summary`). Nomor termin
+  default = maksimum + 1, jatuh tempo default +30 hari WIB, nominal default
+  mengikuti batas alokasi `maxSchedulableAmount` (harga paket dikurangi target
+  termin dan pembayaran di luar termin), validasi mengikuti pesan web, dan
+  penghapusan ditolak server bila termin masih memiliki transaksi `verified`
+  atau `pending`. Perhitungan kapasitas dan validasi berada di
+  `lib/core/validation/installment_payload.dart`; UI sheet di
+  `lib/pages/installment_terms_sheet.dart`.
+- **Validasi & test**: aturan Tahap 3 diuji di `test/stage3_test.dart`; seluruh
+  test (`flutter test`) lulus `88/88` dan `flutter analyze` bersih.
 
 ## Pengelolaan paket, jadwal, dan jamaah (Travel)
 
@@ -166,10 +208,10 @@ APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
 `--dart-define` proyek Supabase aktif dan menggunakan signing debug untuk
 kebutuhan prototipe; bukan untuk publikasi Google Play.
 
-- Build terakhir: 21 Desember 2026, `1.0.0+1`
-- Ukuran: 56.880.040 byte (± 54,2 MB)
-- SHA-256: `0cc53b8976719c1b53f589813cb2ac3df9a557fe78f56dab4ab35dd655b3bab0`
-- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, booking paket jamaah via RPC `create_booking_request` + daftar pesanan, edit profil jamaah dengan allowlist web (NIK read-only), CRUD paket/jadwal/jamaah untuk Travel, moderasi publikasi paket + penangguhan Travel terverifikasi untuk Platform Admin, Tahap 1 penyelarasan UI (heading/label web, badge unread & Semua dibaca, filter notifikasi peran, waktu relatif, status badge, empty/error state), Tahap 2 (Akun Travel untuk Platform Admin + daftar jamaah read-only, pencarian/filter marketplace Travel-first, Catat Pembayaran Cash, Riwayat Transaksi Keuangan Travel, Profil & Verifikasi Travel dengan logo/legalitas/izin PPIU-PIHK), SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
+- Build terakhir: 23 Desember 2026, `1.0.0+1`
+- Ukuran: 57.109.672 byte (± 54,5 MB)
+- SHA-256: `03b0ad63f800ba4bf3741ae2f56190652b7ff319bb93b86b993a97177dd60df1`
+- Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, registrasi akun Jamaah dari halaman login, booking paket jamaah via RPC `create_booking_request` + daftar pesanan, edit profil jamaah dengan allowlist web (NIK read-only), transfer cicilan bertermin (pilihan termin, kuota efektif, bank BSI/Mandiri/BCA), unggah/ganti & buka dokumen semua status (maks. 5 MB), CRUD paket/jadwal/jamaah untuk Travel, pengelolaan termin cicilan Travel (tambah/edit/hapus dengan batas alokasi), moderasi publikasi paket + detail Travel lengkap (logo, PPIU/PIHK, deskripsi, pemilik, dokumen legalitas via signed URL) + penangguhan Travel terverifikasi untuk Platform Admin, Tahap 1 penyelarasan UI (heading/label web, badge unread & Semua dibaca, filter notifikasi peran, waktu relatif, status badge, empty/error state), Tahap 2 (Akun Travel untuk Platform Admin + daftar jamaah read-only, pencarian/filter marketplace Travel-first, Catat Pembayaran Cash, Riwayat Transaksi Keuangan Travel, Profil & Verifikasi Travel dengan logo/legalitas/izin PPIU-PIHK), Tahap 3 (registrasi, transfer bertermin, dokumen semua status, detail Travel lengkap, termin cicilan Travel), SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
 
 Setelah `flutter build apk --release` selesai, salin
 `build/app/outputs/flutter-apk/app-release.apk` ke

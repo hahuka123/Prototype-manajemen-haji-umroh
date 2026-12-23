@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_controller.dart';
 import '../core/theme/app_theme.dart';
 import '../core/validation/input_validation.dart';
+import 'register_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({required this.authController, super.key});
@@ -192,14 +193,19 @@ class _LoginPageState extends State<LoginPage> {
                           )
                         : Row(
                             mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               _googleMark(),
                               const SizedBox(width: 10),
-                              const Text(
-                                'Masuk dengan Google',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
+                              const Flexible(
+                                child: Text(
+                                  'Masuk dengan Google',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ],
@@ -288,6 +294,33 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Text(
+                        'Belum punya akun?',
+                        style: TextStyle(
+                          color: Color(0xff77877f),
+                          fontSize: 13,
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('open-register-page'),
+                        onPressed: busy
+                            ? null
+                            : () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => RegisterPage(
+                                    authController: widget.authController,
+                                  ),
+                                ),
+                              ),
+                        child: const Text('Daftar sekarang'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   const Text(
                     'Gunakan Google atau email dan kata sandi. Role akun dibaca '
                     'dari profil SAFAR di database.',

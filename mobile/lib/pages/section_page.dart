@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -12,8 +10,10 @@ import '../core/validation/travel_payload.dart';
 import '../data/repositories/safar_repository.dart';
 import 'booking_sheet.dart';
 import 'cash_payment_sheet.dart';
+import 'installment_terms_sheet.dart';
 import 'management_sheets.dart';
 import 'profile_editor_sheet.dart';
+import 'transfer_payment_dialog.dart';
 import 'travel_profile_section.dart';
 
 class SectionPage extends StatefulWidget {
@@ -1016,12 +1016,46 @@ class _SectionPageState extends State<SectionPage> {
               'Belum ada paket Travel yang dapat dipilih untuk jamaah.',
             )
           : () => _openJamaahEditor(jamaah, packages),
-      trailing: IconButton(
-        tooltip: 'Hapus jamaah',
-        onPressed: () => _deleteJamaah(jamaah),
-        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextButton(
+            key: Key('jamaah-terms-${jamaah['id']}'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 36),
+            ),
+            onPressed: () => _openInstallmentTerms(jamaah),
+            child: const Text('Termin'),
+          ),
+          IconButton(
+            tooltip: 'Hapus jamaah',
+            onPressed: () => _deleteJamaah(jamaah),
+            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _openInstallmentTerms(Map<String, dynamic> jamaah) async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => InstallmentTermsSheet(
+        repository: widget.repository,
+        profileId: widget.profile['id'] as String,
+        jamaah: jamaah,
+      ),
+    );
+    if (message == null || !mounted) return;
+    _showMessage(message);
+    _reload();
   }
 
   Future<void> _openPackageEditor([Map<String, dynamic>? package]) async {
@@ -1179,24 +1213,30 @@ class _SectionPageState extends State<SectionPage> {
               : item['notes'] as String? ?? 'Status dokumen Anda',
           status: status,
           trailing: widget.role == 'jamaah'
-              ? (status == 'Belum Ada' || status == 'Ditolak'
-                    ? IconButton(
-                        tooltip: status == 'Ditolak'
-                            ? 'Unggah perbaikan'
-                            : 'Unggah dokumen',
-                        icon: const Icon(Icons.upload_file_outlined),
-                        onPressed: () => _uploadDocument(item),
-                      )
-                    : item['file_path'] == null
-                    ? null
-                    : IconButton(
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (item['file_path'] != null &&
+                        '${item['file_path']}'.trim().isNotEmpty)
+                      IconButton(
+                        key: Key('document-open-$type'),
                         tooltip: 'Buka dokumen',
                         icon: const Icon(Icons.open_in_new),
                         onPressed: () => _openPrivateFile(
                           'documents',
                           item['file_path'] as String,
                         ),
-                      ))
+                      ),
+                    IconButton(
+                      key: Key('document-upload-$type'),
+                      tooltip: status == 'Belum Ada'
+                          ? 'Unggah dokumen'
+                          : 'Ganti berkas',
+                      icon: const Icon(Icons.upload_file_outlined),
+                      onPressed: () => _uploadDocument(item),
+                    ),
+                  ],
+                )
               : status == 'Menunggu Verifikasi'
               ? Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1266,7 +1306,8 @@ class _SectionPageState extends State<SectionPage> {
           const SizedBox(height: 12),
           if (remaining > 0)
             FilledButton.icon(
-              onPressed: () => _showTransferDialog(remaining),
+              key: const Key('open-transfer-payment-dialog'),
+              onPressed: () => _showTransferDialog(remaining, terms),
               icon: const Icon(Icons.upload_file),
               label: const Text('Ajukan Pembayaran Transfer'),
             ),
@@ -1999,11 +2040,23 @@ class _SectionPageState extends State<SectionPage> {
       );
       if (result.isEmpty) return;
       final file = result.first;
-      if ((file.lengthSync() ?? 0) > 10 * 1024 * 1024) {
-        _showMessage('Ukuran dokumen maksimal 10 MB.');
+      final extension = file.name.contains('.')
+          ? file.name.split('.').last.toLowerCase()
+          : '';
+      if (!const ['jpg', 'jpeg', 'png', 'pdf'].contains(extension)) {
+        _showMessage(
+          'Format file tidak didukung. Harap unggah berkas PDF, JPG, atau PNG.',
+        );
         return;
       }
       final bytes = await file.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+        _showMessage(
+          'Ukuran berkas melebihi batas 5MB. Silakan kompres atau pilih '
+          'berkas lain.',
+        );
+        return;
+      }
       await _runAction(
         () => widget.repository.uploadDocument(
           jamaahId: jamaahId,
@@ -2018,9 +2071,17 @@ class _SectionPageState extends State<SectionPage> {
     }
   }
 
-  Future<void> _openPrivateFile(String bucket, String path) async {
+  Future<void> _openPrivateFile(
+    String bucket,
+    String path, {
+    String? travelId,
+  }) async {
     try {
-      final url = await widget.repository.createPrivateFileUrl(bucket, path);
+      final url = await widget.repository.createPrivateFileUrl(
+        bucket,
+        path,
+        travelId: travelId,
+      );
       if (!await launchUrl(
         Uri.parse(url),
         mode: LaunchMode.externalApplication,
@@ -2083,221 +2144,22 @@ class _SectionPageState extends State<SectionPage> {
     );
   }
 
-  Future<void> _showTransferDialog(num remaining) async {
-    final amount = TextEditingController(text: remaining.toString());
-    final bank = TextEditingController();
-    final reference = TextEditingController();
-    String type = 'full';
-    PlatformFile? proof;
-    Uint8List? proofBytes;
-    String? formError;
-    var saving = false;
-    await showDialog<void>(
+  Future<void> _showTransferDialog(
+    num remaining,
+    List<Map<String, dynamic>> terms,
+  ) async {
+    final message = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Ajukan pembayaran'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  key: ValueKey(type),
-                  initialValue: type,
-                  decoration: const InputDecoration(
-                    labelText: 'Jenis pembayaran',
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'full', child: Text('Bayar penuh')),
-                    DropdownMenuItem(
-                      value: 'installment',
-                      child: Text('Cicilan'),
-                    ),
-                  ],
-                  onChanged: saving
-                      ? null
-                      : (value) => setDialogState(() {
-                          type = value ?? 'full';
-                          if (type == 'full') {
-                            amount.text = remaining.toString();
-                          }
-                        }),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: amount,
-                  enabled: type != 'full',
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: 'Nominal (Rp)',
-                    helperText: type == 'full' ? 'Sisa tagihan saat ini' : null,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: bank,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama bank pengirim',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: reference,
-                  decoration: const InputDecoration(
-                    labelText: 'Nomor referensi transfer',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          try {
-                            final selected = await FilePicker.pickFile(
-                              type: FileType.custom,
-                              allowedExtensions: const [
-                                'jpg',
-                                'jpeg',
-                                'png',
-                                'pdf',
-                              ],
-                            );
-                            if (selected != null) {
-                              if ((selected.lengthSync() ?? 0) >
-                                  5 * 1024 * 1024) {
-                                setDialogState(
-                                  () => formError =
-                                      'Ukuran bukti pembayaran maksimal 5 MB.',
-                                );
-                                return;
-                              }
-                              final selectedBytes = await selected
-                                  .readAsBytes();
-                              if (!dialogContext.mounted) return;
-                              setDialogState(() {
-                                proof = selected;
-                                proofBytes = selectedBytes;
-                                formError = null;
-                              });
-                            }
-                          } on Exception catch (error) {
-                            if (dialogContext.mounted) {
-                              setDialogState(
-                                () => formError =
-                                    'Bukti tidak dapat dibaca: $error',
-                              );
-                            }
-                          }
-                        },
-                  icon: const Icon(Icons.attach_file),
-                  label: Text(
-                    proof?.name ?? 'Pilih bukti transfer (maks. 5 MB)',
-                  ),
-                ),
-                if (formError case final formErrorMessage?)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      formErrorMessage,
-                      style: const TextStyle(color: AppTheme.danger),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final amountValue = num.tryParse(amount.text.trim());
-                      if (amountValue == null) {
-                        setDialogState(
-                          () => formError = 'Nominal pembayaran tidak valid.',
-                        );
-                        return;
-                      }
-                      final error = InputValidation.transferAmount(
-                        '$amountValue',
-                        remaining,
-                      );
-                      if (error != null ||
-                          bank.text.trim().isEmpty ||
-                          reference.text.trim().isEmpty ||
-                          proof == null ||
-                          proofBytes == null) {
-                        setDialogState(() {
-                          formError = error ?? 'Nama bank, referensi, dan bukti transfer wajib dilengkapi.';
-                        });
-                        return;
-                      }
-                      if (type == 'full' && amountValue != remaining) {
-                        setDialogState(
-                          () => formError =
-                              'Bayar penuh harus sama dengan sisa tagihan.',
-                        );
-                        return;
-                      }
-                      setDialogState(() {
-                        saving = true;
-                        formError = null;
-                      });
-                      try {
-                        final jamaah = await widget.repository.jamaahForProfile(
-                          widget.profile['id'] as String,
-                        );
-                        final jamaahId = jamaah?['id'] as String?;
-                        if (jamaahId == null) {
-                          throw StateError('Data jamaah belum tersedia.');
-                        }
-                        await widget.repository.submitTransfer(
-                          jamaahId: jamaahId,
-                          remaining: remaining,
-                          amount: amountValue,
-                          paymentType: type,
-                          bankName: bank.text,
-                          referenceNumber: reference.text,
-                          fileName: proof!.name,
-                          bytes: proofBytes!,
-                        );
-                        if (!mounted || !dialogContext.mounted) return;
-                        Navigator.pop(dialogContext);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Pengajuan tersimpan, menunggu verifikasi Travel.',
-                            ),
-                          ),
-                        );
-                        _reload();
-                      } catch (error) {
-                        if (dialogContext.mounted) {
-                          setDialogState(() {
-                            saving = false;
-                            formError = 'Gagal mengirim pengajuan: $error';
-                          });
-                        }
-                      }
-                    },
-              child: saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Kirim'),
-            ),
-          ],
-        ),
+      builder: (_) => TransferPaymentDialog(
+        repository: widget.repository,
+        profileId: widget.profile['id'] as String,
+        remaining: remaining,
+        terms: terms,
       ),
     );
-    amount.dispose();
-    bank.dispose();
-    reference.dispose();
+    if (message == null || !mounted) return;
+    _showMessage(message);
+    _reload();
   }
 
   Future<String?> _askReason(
@@ -2363,108 +2225,254 @@ class _SectionPageState extends State<SectionPage> {
     );
   }
 
+  Future<void> _openLegalDocument(Map<String, dynamic> travel) async {
+    final path = travel['legal_doc_path']?.toString().trim() ?? '';
+    await _openPrivateFile(
+      'travel-assets',
+      path,
+      travelId: travel['id']?.toString(),
+    );
+  }
+
   void _showTravelDetail(Map<String, dynamic> travel) {
     final summaryFuture = widget.repository.loadTravelOperationalSummary(
       travel['id'] as String,
     );
+    final rawLogoUrl = travel['logo_url']?.toString().trim() ?? '';
+    final logoPath = travel['logo_path']?.toString().trim() ?? '';
+    final logoUrl = rawLogoUrl.isNotEmpty
+        ? rawLogoUrl
+        : widget.repository.travelLogoUrl(logoPath);
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (sheetContext) => FutureBuilder<Map<String, dynamic>>(
-        future: summaryFuture,
-        builder: (context, snapshot) {
-          final summary = snapshot.data ?? const <String, dynamic>{};
-          final owner = _asMap(travel['owner']);
-          final reason = travel['rejection_reason']?.toString().trim();
-          final status = travel['verification_status'] as String?;
-          final content = snapshot.hasError
-              ? Text('Ringkasan operasional gagal dimuat: ${snapshot.error}')
-              : snapshot.connectionState == ConnectionState.waiting
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Status: ${_statusLabel(status)}'),
-                    Text('Alamat: ${travel['address'] ?? '-'}'),
-                    Text('Telepon: ${travel['phone'] ?? '-'}'),
-                    Text('Email: ${travel['email'] ?? '-'}'),
-                    if (owner['full_name'] != null)
-                      Text('Pemilik: ${owner['full_name']}'),
-                    if (reason != null && reason.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Catatan verifikasi terakhir: $reason',
-                        style: const TextStyle(color: AppTheme.danger),
+      isScrollControlled: true,
+      builder: (sheetContext) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(sheetContext).size.height * 0.86,
+        ),
+        child: FutureBuilder<Map<String, dynamic>>(
+          future: summaryFuture,
+          builder: (context, snapshot) {
+            final summary = snapshot.data ?? const <String, dynamic>{};
+            final owner = _asMap(travel['owner']);
+            final reason = travel['rejection_reason']?.toString().trim();
+            final status = travel['verification_status'] as String?;
+            final description = travel['description']?.toString().trim() ?? '';
+            final legalDocPath = travel['legal_doc_path']?.toString().trim() ?? '';
+            final content = snapshot.hasError
+                ? Text('Ringkasan operasional gagal dimuat: ${snapshot.error}')
+                : snapshot.connectionState == ConnectionState.waiting
+                ? const Center(child: CircularProgressIndicator())
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: SizedBox(
+                              width: 54,
+                              height: 54,
+                              child: logoUrl == null
+                                  ? Container(
+                                      color: AppTheme.green.withValues(
+                                        alpha: 0.08,
+                                      ),
+                                      child: const Icon(
+                                        Icons.apartment_rounded,
+                                        color: AppTheme.green,
+                                        size: 28,
+                                      ),
+                                    )
+                                  : Image.network(
+                                      logoUrl,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Container(
+                                        color: AppTheme.green.withValues(
+                                          alpha: 0.08,
+                                        ),
+                                        child: const Icon(
+                                          Icons.apartment_rounded,
+                                          color: AppTheme.green,
+                                          size: 28,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  travel['name'] as String? ?? 'Detail Travel',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 19,
+                                    color: AppTheme.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Slug: ${travel['slug'] ?? '-'}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _SmallMetric('Jamaah', '${summary['jamaah'] ?? 0}'),
-                        _SmallMetric('Paket', '${summary['packages'] ?? 0}'),
-                        _SmallMetric(
-                          'Dokumen menunggu',
-                          '${summary['pending_documents'] ?? 0}',
-                        ),
-                        _SmallMetric(
-                          'Transfer menunggu',
-                          '${summary['pending_payments'] ?? 0}',
+                      const SizedBox(height: 12),
+                      Text('Status: ${_statusLabel(status)}'),
+                      Text(
+                        'Nomor PPIU: ${travel['ppiu_number'] ?? '-'}',
+                      ),
+                      Text(
+                        'Nomor PIHK: ${travel['pihk_number'] ?? '-'}',
+                      ),
+                      Text('Alamat: ${travel['address'] ?? '-'}'),
+                      Text('Telepon: ${travel['phone'] ?? '-'}'),
+                      Text('Email: ${travel['email'] ?? '-'}'),
+                      if (description.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          description,
+                          style: const TextStyle(
+                            color: AppTheme.muted,
+                            height: 1.45,
+                          ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (widget.role == 'platform_admin' &&
-                        status == 'verified') ...[
-                      const Text(
-                        'Platform Admin dapat menangguhkan Travel terverifikasi '
-                        'dengan alasan wajib.',
-                        style: TextStyle(color: AppTheme.muted, fontSize: 12),
-                      ),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () {
-                            Navigator.of(sheetContext).pop();
-                            _suspendTravel(travel);
-                          },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppTheme.danger,
-                          ),
-                          icon: const Icon(Icons.gpp_maybe_outlined, size: 18),
-                          label: const Text('Tangguhkan Travel'),
+                      const Text(
+                        'Informasi Pemilik Travel',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.ink,
                         ),
                       ),
-                    ] else
-                      const Text(
-                        'Verifikasi dan penolakan izin dilakukan akun '
-                        'Kemenhaj/Kemenag. Penangguhan hanya tersedia untuk '
-                        'Travel berstatus verified.',
-                        style: TextStyle(color: AppTheme.muted, fontSize: 12),
+                      const SizedBox(height: 2),
+                      if (owner['full_name'] != null)
+                        Text('Pemilik: ${owner['full_name']}'),
+                      Text(
+                        'Telepon Pemilik: ${owner['phone'] ?? '-'}',
                       ),
-                  ],
-                );
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 30),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  travel['name'] as String? ?? 'Detail Travel',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 20,
+                      Text('Role Akun: ${owner['role'] ?? '-'}'),
+                      Text(
+                        'Terverifikasi Pada: ${_date(travel['verified_at'])}',
+                      ),
+                      if (reason != null && reason.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Catatan verifikasi terakhir: $reason',
+                          style: const TextStyle(color: AppTheme.danger),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _SmallMetric('Jamaah', '${summary['jamaah'] ?? 0}'),
+                          _SmallMetric('Paket', '${summary['packages'] ?? 0}'),
+                          _SmallMetric(
+                            'Dokumen menunggu',
+                            '${summary['pending_documents'] ?? 0}',
+                          ),
+                          _SmallMetric(
+                            'Transfer menunggu',
+                            '${summary['pending_payments'] ?? 0}',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Dokumen Legalitas (Privat)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (legalDocPath.isEmpty)
+                        const Text(
+                          'Travel belum mengunggah dokumen legalitas.',
+                          style: TextStyle(
+                            color: AppTheme.muted,
+                            fontSize: 12,
+                          ),
+                        )
+                      else
+                        OutlinedButton.icon(
+                          key: const Key('open-legal-document'),
+                          onPressed: () => _openLegalDocument(travel),
+                          icon: const Icon(Icons.open_in_new, size: 18),
+                          label: const Text(
+                            'Buka Dokumen Legalitas (Signed URL)',
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      if (widget.role == 'platform_admin' &&
+                          status == 'verified') ...[
+                        const Text(
+                          'Platform Admin dapat menangguhkan Travel terverifikasi '
+                          'dengan alasan wajib.',
+                          style: TextStyle(color: AppTheme.muted, fontSize: 12),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                              _suspendTravel(travel);
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppTheme.danger,
+                            ),
+                            icon: const Icon(
+                              Icons.gpp_maybe_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Tangguhkan Travel'),
+                          ),
+                        ),
+                      ] else
+                        const Text(
+                          'Verifikasi dan penolakan izin dilakukan akun '
+                          'Kemenhaj/Kemenag. Penangguhan hanya tersedia untuk '
+                          'Travel berstatus verified.',
+                          style: TextStyle(color: AppTheme.muted, fontSize: 12),
+                        ),
+                    ],
+                  );
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 4, 22, 30),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Detail Profil & Verifikasi Legalitas Travel',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                      color: AppTheme.muted,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                content,
-              ],
-            ),
-          );
-        },
+                  const SizedBox(height: 12),
+                  content,
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }

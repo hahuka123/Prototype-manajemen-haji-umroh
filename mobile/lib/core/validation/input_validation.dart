@@ -98,6 +98,11 @@ class InputValidation {
   static String? rejectionReason(String value) =>
       value.trim().isEmpty ? 'Alasan penolakan wajib diisi.' : null;
 
+  static bool isUuid(String value) => RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  ).hasMatch(value.trim());
+
   static int verifiedDocumentPercentage(Iterable<Map<String, dynamic>> docs) {
     final verified = docs
         .where(

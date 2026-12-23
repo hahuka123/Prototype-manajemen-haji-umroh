@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/validation/booking_payload.dart';
 import '../../core/validation/cash_payment_payload.dart';
 import '../../core/validation/input_validation.dart';
+import '../../core/validation/installment_payload.dart';
 import '../../core/validation/management_payload.dart';
 import '../../core/validation/profile_payload.dart';
 import '../../core/validation/travel_payload.dart';
@@ -290,7 +291,7 @@ class SafarRepository {
           'id, profile_id, travel_id, nik, passport_number, gender, phone, '
           'address, birth_date, status, package_id, '
           'profiles:profile_id(full_name), '
-          'packages:package_id(name, departure_date, return_date)',
+          'packages:package_id(name, price, departure_date, return_date)',
         )
         .eq('travel_id', travel['id'] as String)
         .order('created_at', ascending: false);
@@ -659,9 +660,10 @@ class SafarRepository {
     final data = await _client
         .from('travels')
         .select(
-          'id, name, slug, verification_status, address, phone, email, '
-          'owner_profile_id, rejection_reason, verified_at, ppiu_number, '
-          'pihk_number, created_at, owner:owner_profile_id(full_name, phone, role)',
+          'id, name, slug, verification_status, description, address, '
+          'phone, email, owner_profile_id, rejection_reason, verified_at, '
+          'ppiu_number, pihk_number, logo_path, legal_doc_path, created_at, '
+          'owner:owner_profile_id(full_name, phone, role)',
         )
         .order('created_at', ascending: false);
     final rows = _rows(data);
@@ -1512,8 +1514,11 @@ class SafarRepository {
     if (!{'jpg', 'jpeg', 'png', 'pdf'}.contains(extension)) {
       throw ArgumentError('Dokumen harus berformat JPG, PNG, atau PDF.');
     }
-    if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
-      throw ArgumentError('Ukuran dokumen wajib di bawah 10 MB.');
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      throw ArgumentError(
+        'Ukuran berkas melebihi batas 5MB. Silakan kompres atau pilih '
+        'berkas lain.',
+      );
     }
 
     final userId = _client.auth.currentUser?.id;
@@ -1573,21 +1578,30 @@ class SafarRepository {
     }
   }
 
+  /// Mengajukan pembayaran transfer. Bila `installmentTermId` diisi (hanya
+  /// untuk jenis `installment`), termin diverifikasi dulu lewat
+  /// `v_installment_terms_summary` untuk memastikan kepemilikan jamaah dan
+  /// sisa kuota efektif sebelum bukti diunggah.
   Future<void> submitTransfer({
     required String jamaahId,
     required num remaining,
     required num amount,
     required String paymentType,
+    String? installmentTermId,
     required String bankName,
     required String referenceNumber,
     required String fileName,
     required Uint8List bytes,
   }) async {
+    if (paymentType != 'full' && paymentType != 'installment') {
+      throw ArgumentError('Jenis pembayaran tidak valid.');
+    }
     final validation = InputValidation.transferAmount('$amount', remaining);
     if (validation != null) throw ArgumentError(validation);
     if (paymentType == 'full' && amount != remaining) {
       throw ArgumentError(
-        'Nominal bayar penuh harus sama dengan sisa tagihan.',
+        'Bayar penuh harus sama persis dengan sisa tagihan (Rp '
+        '${formatRupiahNumber(remaining)}).',
       );
     }
     if (bankName.trim().isEmpty || referenceNumber.trim().isEmpty) {
@@ -1599,6 +1613,25 @@ class SafarRepository {
     }
     if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
       throw ArgumentError('Ukuran bukti pembayaran maksimal 5 MB.');
+    }
+
+    String? cleanTermId;
+    if (paymentType == 'installment') {
+      final raw = (installmentTermId ?? '').trim();
+      if (raw.isNotEmpty) {
+        final term = await _client
+            .from('v_installment_terms_summary')
+            .select('*')
+            .eq('term_id', raw)
+            .maybeSingle();
+        final termError = validateTermPaymentEligibility(
+          term == null ? null : Map<String, dynamic>.from(term),
+          jamaahId: jamaahId,
+          amount: amount,
+        );
+        if (termError != null) throw ArgumentError(termError);
+        cleanTermId = raw;
+      }
     }
 
     final path =
@@ -1616,6 +1649,7 @@ class SafarRepository {
     try {
       await _client.from('payments').insert({
         'jamaah_id': jamaahId,
+        'installment_term_id': cleanTermId,
         'amount': amount,
         'payment_type': paymentType,
         'payment_method': 'transfer',
@@ -1635,6 +1669,128 @@ class SafarRepository {
       }
       rethrow;
     }
+  }
+
+  /// Ringkasan tagihan jamaah (`v_jamaah_billing_summary`) untuk perhitungan
+  /// batas alokasi termin pada halaman jamaah Travel.
+  Future<Map<String, dynamic>?> getJamaahBillingSummary(String jamaahId) async {
+    final cleanId = jamaahId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('ID Jamaah tidak valid.');
+    final row = await _client
+        .from('v_jamaah_billing_summary')
+        .select('*')
+        .eq('jamaah_id', cleanId)
+        .maybeSingle();
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  /// Daftar termin cicilan milik jamaah (view `v_installment_terms_summary`).
+  Future<List<Map<String, dynamic>>> getInstallmentTerms(
+    String jamaahId,
+  ) async {
+    final cleanId = jamaahId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('ID Jamaah tidak valid.');
+    final data = await _client
+        .from('v_installment_terms_summary')
+        .select('*')
+        .eq('jamaah_id', cleanId)
+        .order('term_number');
+    return _rows(data).map(mapInstallmentTerm).toList();
+  }
+
+  /// Membuat termin cicilan baru untuk jamaah tenant Travel. Kolom yang
+  /// dikirim mengikuti `installmentService.createTerm` di web; kepemilikan
+  /// tenant ditegakkan RLS `installment_terms`.
+  Future<String> createInstallmentTerm({
+    required String profileId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final clean = sanitizeInstallmentTermPayload(payload);
+    final cleanProfile = profileId.trim();
+    final insert = <String, dynamic>{
+      ...clean,
+      'created_by': cleanProfile.isEmpty ? null : cleanProfile,
+    };
+    try {
+      final row = await _client
+          .from('installment_terms')
+          .insert(insert)
+          .select('id')
+          .single();
+      return '${row['id']}';
+    } on PostgrestException catch (exception) {
+      if (exception.code == '23505') {
+        throw StateError(
+          'Nomor termin ${clean['term_number']} sudah ada untuk jamaah ini.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Mengubah termin cicilan. `jamaah_id` tetap wajib ada di payload untuk
+  /// validasi yang sama dengan `installmentService.updateTerm` di web.
+  Future<void> updateInstallmentTerm({
+    required String termId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final cleanId = termId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('ID termin tidak valid.');
+    final clean = sanitizeInstallmentTermPayload(payload);
+    final updateData = <String, dynamic>{
+      'term_number': clean['term_number'],
+      'title': clean['title'],
+      'amount': clean['amount'],
+      'due_date': clean['due_date'],
+      'notes': clean['notes'],
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    try {
+      await _client
+          .from('installment_terms')
+          .update(updateData)
+          .eq('id', cleanId)
+          .select('id')
+          .single();
+    } on PostgrestException catch (exception) {
+      if (exception.code == '23505') {
+        throw StateError(
+          'Nomor termin ${clean['term_number']} sudah ada untuk jamaah ini.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Menghapus termin cicilan. Termin yang memiliki pembayaran berstatus
+  /// `verified` atau `pending` tidak dapat dihapus.
+  Future<void> deleteInstallmentTerm({required String termId}) async {
+    final cleanId = termId.trim();
+    if (cleanId.isEmpty) throw ArgumentError('ID termin tidak valid.');
+    final linked = _rows(
+      await _client
+          .from('payments')
+          .select('id, status, amount')
+          .eq('installment_term_id', cleanId),
+    );
+    final activeCount = linked
+        .where((row) {
+          final status = row['status']?.toString().trim();
+          return status == 'verified' || status == 'pending';
+        })
+        .length;
+    if (activeCount > 0) {
+      throw StateError(
+        'Termin tidak dapat dihapus karena memiliki $activeCount transaksi '
+        'pembayaran terhubung.',
+      );
+    }
+    await _client
+        .from('installment_terms')
+        .delete()
+        .eq('id', cleanId)
+        .select('id')
+        .single();
   }
 
   Future<void> verifyDocument({
@@ -1692,15 +1848,33 @@ class SafarRepository {
         .single();
   }
 
-  Future<String> createPrivateFileUrl(String bucket, String path) async {
+  Future<String> createPrivateFileUrl(
+    String bucket,
+    String path, {
+    String? travelId,
+  }) async {
+    final cleanPath = path.trim();
+    final cleanTravelId = (travelId ?? '').trim();
     if (!{'documents', 'payment-proofs', 'travel-assets'}.contains(bucket) ||
-        path.trim().isEmpty ||
-        path.contains('..')) {
+        cleanPath.isEmpty ||
+        cleanPath.contains('..') ||
+        cleanPath.startsWith('http://') ||
+        cleanPath.startsWith('https://')) {
       throw ArgumentError('Berkas privat tidak valid.');
+    }
+    if (cleanTravelId.isNotEmpty) {
+      if (!InputValidation.isUuid(cleanTravelId)) {
+        throw ArgumentError('ID Travel tidak valid.');
+      }
+      if (!cleanPath.startsWith('$cleanTravelId/')) {
+        throw ArgumentError(
+          'Path dokumen legalitas tidak sesuai dengan Travel terkait.',
+        );
+      }
     }
     final response = await _client.storage
         .from(bucket)
-        .createSignedUrl(path, 300);
+        .createSignedUrl(cleanPath, 300);
     return response;
   }
 
