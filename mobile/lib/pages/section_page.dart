@@ -230,7 +230,8 @@ class _SectionPageState extends State<SectionPage> {
         'Pantau persiapan ibadah Anda: tagihan, dokumen, dan agenda perjalanan.',
     },
     'Paket' => switch (widget.role) {
-      'jamaah' => 'Jelajahi paket Travel terverifikasi dan pantau pesanan Anda.',
+      'jamaah' =>
+        'Pilih Travel terverifikasi, buka katalog paketnya, dan pantau pesanan Anda.',
       'travel' =>
         'Kelola katalog paket haji dan umroh, nominal tagihan, kuota, dan durasi.',
       'platform_admin' =>
@@ -497,9 +498,80 @@ class _SectionPageState extends State<SectionPage> {
         }
       }
     }
-    final visiblePackages = selectedTravel == null
-        ? items
-        : packagesForTravel(items, _selectedMarketTravelId);
+
+    final ordersSection = <Widget>[
+      if (orders.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        const _SectionTitle('Pesanan saya'),
+        ...orders.map(_orderCard),
+      ],
+      if (ordersNotice != null) ...[
+        const SizedBox(height: 8),
+        _Notice(message: ordersNotice),
+      ],
+    ];
+
+    if (hasMarketplace) {
+      if (selectedTravel == null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (own.isNotEmpty) ...[
+              const _SectionTitle('Paket saya'),
+              _PackageCard(package: own, mine: true),
+              const SizedBox(height: 18),
+            ] else ...[
+              const _InfoCard(
+                title: 'Belum ada paket terpilih',
+                subtitle:
+                    'Pilih Travel terverifikasi di bawah ini, lalu buka katalog '
+                    'paket Travel tersebut untuk mengajukan pendaftaran langsung '
+                    'dari aplikasi. Travel akan meninjau permintaan Anda.',
+                icon: Icons.travel_explore_rounded,
+              ),
+              const SizedBox(height: 18),
+            ],
+            _buildMarketplaceTravels(travels),
+            ...ordersSection,
+            const SizedBox(height: 10),
+            const Text(
+              'Hanya Travel terverifikasi dengan izin valid yang ditampilkan. '
+              'Pilih Travel untuk membuka katalog paket yang sudah disetujui '
+              'dan dipublikasikan. Booking request belum mengunci kursi sampai '
+              'diterima oleh Travel.',
+              style: TextStyle(
+                color: AppTheme.muted,
+                fontSize: 11.5,
+                height: 1.45,
+              ),
+            ),
+          ],
+        );
+      }
+
+      final visiblePackages = packagesForTravel(
+        items,
+        _selectedMarketTravelId,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildTravelStorefront(selectedTravel, visiblePackages),
+          const SizedBox(height: 10),
+          const Text(
+            'Hanya paket dari Travel terverifikasi dengan izin valid dan sudah '
+            'disetujui yang ditampilkan. Booking request belum mengunci kursi '
+            'sampai diterima oleh Travel.',
+            style: TextStyle(
+              color: AppTheme.muted,
+              fontSize: 11.5,
+              height: 1.45,
+            ),
+          ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -518,58 +590,263 @@ class _SectionPageState extends State<SectionPage> {
           ),
           const SizedBox(height: 18),
         ],
-        if (hasMarketplace) ...[
-          _buildMarketplaceTravels(travels),
-          const SizedBox(height: 18),
-        ],
-        _SectionTitle(
-          selectedTravel == null
-              ? 'Jelajahi paket'
-              : 'Paket ${selectedTravel['name'] ?? 'Travel'}',
-        ),
-        if (selectedTravel != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: TextButton.icon(
-                key: const Key('marketplace-back-to-travels'),
-                onPressed: () =>
-                    setState(() => _selectedMarketTravelId = ''),
-                icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                label: const Text('Kembali ke daftar Travel'),
-              ),
-            ),
-          ),
-        if (visiblePackages.isEmpty)
-          _EmptyCard(
-            message: selectedTravel == null
-                ? 'Belum ada paket yang tayang saat ini.'
-                : 'Belum ada paket tayang dari Travel ini.',
-          )
+        const _SectionTitle('Jelajahi paket'),
+        if (items.isEmpty)
+          const _EmptyCard(message: 'Belum ada paket yang tayang saat ini.')
         else
-          ...visiblePackages.map(
+          ...items.map(
             (item) => _PackageCard(
               package: item,
               onBook: () => _openBookingSheet(item),
             ),
           ),
-        const SizedBox(height: 18),
-        if (orders.isNotEmpty) ...[
-          const _SectionTitle('Pesanan saya'),
-          ...orders.map(_orderCard),
-          const SizedBox(height: 8),
-        ],
-        if (ordersNotice != null) ...[
-          _Notice(message: ordersNotice),
-          const SizedBox(height: 10),
-        ],
+        ...ordersSection,
+        const SizedBox(height: 10),
         const Text(
           'Hanya paket dari Travel terverifikasi dengan izin valid dan sudah '
           'disetujui yang ditampilkan. Booking request belum mengunci kursi '
           'sampai diterima oleh Travel.',
           style: TextStyle(color: AppTheme.muted, fontSize: 11.5, height: 1.45),
         ),
+      ],
+    );
+  }
+
+  Widget _buildTravelStorefront(
+    Map<String, dynamic> travel,
+    List<Map<String, dynamic>> packages,
+  ) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final id = '${travel['id'] ?? ''}';
+    final description = travel['description']?.toString().trim() ?? '';
+    final address = travel['address']?.toString().trim() ?? '';
+    final ppiu = travel['ppiu_number']?.toString().trim() ?? '';
+    final pihk = travel['pihk_number']?.toString().trim() ?? '';
+    final packageCount = _number(travel['published_package_count']).round();
+    final rating = _number(travel['average_rating']);
+    final reviewCount = _number(travel['review_count']).round();
+    final logoPath = travel['logo_path']?.toString().trim() ?? '';
+    final logoUrl = logoPath.isEmpty
+        ? null
+        : widget.repository.travelLogoUrl(logoPath);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('marketplace-back-to-travels'),
+            onPressed: () => setState(() {
+              _selectedMarketTravelId = '';
+              _marketSearch = '';
+            }),
+            icon: const Icon(Icons.arrow_back_rounded, size: 16),
+            label: const Text('Kembali ke daftar Travel'),
+          ),
+        ),
+        Container(
+          key: ValueKey('marketplace-selected-travel-$id'),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppTheme.green.withValues(alpha: 0.45)),
+            boxShadow: AppTheme.softShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: logoUrl == null
+                        ? Container(
+                            width: 48,
+                            height: 48,
+                            color: accent.withValues(alpha: 0.1),
+                            child: Icon(
+                              Icons.apartment_rounded,
+                              color: accent,
+                              size: 22,
+                            ),
+                          )
+                        : Image.network(
+                            logoUrl,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              width: 48,
+                              height: 48,
+                              color: AppTheme.canvas,
+                              child: const Icon(
+                                Icons.apartment_rounded,
+                                color: AppTheme.muted,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          travel['name']?.toString() ?? 'Travel',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15.5,
+                            color: AppTheme.ink,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            const _PackageTag(
+                              label: 'Travel Terverifikasi',
+                              color: AppTheme.green,
+                            ),
+                            _PackageTag(
+                              label: '$packageCount paket',
+                              color: accent,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                description.isEmpty
+                    ? 'Deskripsi Travel belum tersedia.'
+                    : description,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.secondaryInk,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.place_outlined,
+                    size: 14,
+                    color: AppTheme.muted,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      address.isEmpty ? 'Alamat belum tersedia' : address,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.secondaryInk,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (ppiu.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.verified_outlined,
+                        size: 14,
+                        color: AppTheme.muted,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'PPIU: $ppiu',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppTheme.secondaryInk,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (pihk.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.verified_outlined,
+                        size: 14,
+                        color: AppTheme.muted,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'PIHK: $pihk',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppTheme.secondaryInk,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (rating > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.star_rounded,
+                        size: 14,
+                        color: AppTheme.muted,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${rating.toStringAsFixed(1)} ($reviewCount ulasan)',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppTheme.secondaryInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        _SectionTitle('Paket dari ${travel['name'] ?? 'Travel'}'),
+        if (packages.isEmpty)
+          const _EmptyCard(
+            title: 'Belum Ada Paket Tersedia',
+            message:
+                'Travel ini belum menerbitkan paket yang disetujui dan '
+                'dipublikasikan.',
+          )
+        else
+          ...packages.map(
+            (item) => _PackageCard(
+              package: item,
+              onBook: () => _openBookingSheet(item),
+            ),
+          ),
       ],
     );
   }

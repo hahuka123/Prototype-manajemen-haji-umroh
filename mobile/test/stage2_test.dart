@@ -1532,9 +1532,9 @@ void main() {
       expect(find.text('4.8 (12 ulasan)'), findsOneWidget);
       expect(find.text('1 paket'), findsOneWidget);
       expect(find.text('2 paket'), findsOneWidget);
-      expect(find.text('Jelajahi paket'), findsOneWidget);
-      expect(find.text('Paket Nusantara 9 Hari'), findsOneWidget);
-      expect(find.text('Paket Berkah Haji'), findsOneWidget);
+      expect(find.text('Jelajahi paket'), findsNothing);
+      expect(find.text('Paket Nusantara 9 Hari'), findsNothing);
+      expect(find.text('Paket Berkah Haji'), findsNothing);
 
       // Urut nama ASC: Berkah Mandiri lebih dulu dari Nusantara Wisata.
       final firstNamePosition = tester.getTopLeft(find.text('Berkah Mandiri').first).dy;
@@ -1547,14 +1547,21 @@ void main() {
         tester,
         find.byKey(const ValueKey('marketplace-view-packages-tr-a')),
       );
-      expect(find.text('Paket Nusantara Wisata'), findsOneWidget);
+      expect(find.text('Paket dari Nusantara Wisata'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('marketplace-selected-travel-tr-a')),
+        findsOneWidget,
+      );
       expect(find.text('Paket Nusantara 9 Hari'), findsOneWidget);
       expect(find.text('Paket Berkah Haji'), findsNothing);
       expect(find.text('Kembali ke daftar Travel'), findsOneWidget);
+      expect(find.byKey(const Key('marketplace-travel-search')), findsNothing);
 
       await _tapVisible(tester, find.byKey(const Key('marketplace-back-to-travels')));
-      expect(find.text('Jelajahi paket'), findsOneWidget);
-      expect(find.text('Paket Berkah Haji'), findsOneWidget);
+      expect(find.text('Marketplace Travel Haji & Umrah'), findsOneWidget);
+      expect(find.text('Paket Nusantara 9 Hari'), findsNothing);
+      expect(find.text('Paket Berkah Haji'), findsNothing);
+      expect(find.byKey(const Key('marketplace-travel-search')), findsOneWidget);
 
       await _enterVisible(
         tester,

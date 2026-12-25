@@ -99,12 +99,15 @@ SAFAR AI di README utama). API key tidak boleh dimasukkan ke aplikasi/APK.
   per Travel dari RPC `get_travel_jamaah_counts`. Aksi **Jamaah** membuka daftar
   jamaah hanya-baca (RPC `get_platform_travel_jamaah`, tanpa NIK/paspor/kontak/
   dokumen) dan **Detail** mempertahankan aksi penangguhan Travel terverifikasi.
-- **Pencarian & filter marketplace Jamaah**: tab **Paket** menampilkan direktori
+- **Pencarian & filter marketplace Jamaah**: tab **Paket** menampilkan daftar
   Travel terverifikasi dari RPC `get_public_travels` (urut nama, pencarian nama/
-  alamat/nomor izin, tanpa data kontak) sebelum paket dipilih; tombol **Lihat Paket
-  Travel** memfilter paket berdasarkan `travel_id` Travel tersebut, lalu dapat
-  kembali ke daftar Travel. Bila direktori kosong, seksi marketplace tidak tampil
-  dan katalog paket tetap berjalan seperti sebelumnya.
+  alamat/nomor izin, tanpa data kontak) sebagai konten utama. Jamaah membuka
+  katalog paket milik satu Travel melalui tombol **Lihat Paket Travel** (daftar
+  paket difilter berdasarkan `travel_id` Travel tersebut, lengkap dengan ringkasan
+  profil Travel dan tombol **Kembali ke daftar Travel**); paket publik tidak lagi
+  ditampilkan bercampur dengan direktori Travel. Kartu **Paket saya** dan
+  **Pesanan saya** tetap tersedia di halaman utama tab Paket. Bila direktori
+  kosong, katalog paket publik tetap menjadi fallback seperti sebelumnya.
 - **Catat Pembayaran Cash (Travel)**: tombol **Catat Pembayaran Cash** pada halaman
   **Riwayat Transaksi Keuangan** membuka sheet berisi pilihan jamaah dari
   `v_jamaah_billing_summary` (nama, paket, sisa tagihan), mode **Cicilan** atau
@@ -172,6 +175,11 @@ SAFAR AI di README utama). API key tidak boleh dimasukkan ke aplikasi/APK.
   atau `pending`. Perhitungan kapasitas dan validasi berada di
   `lib/core/validation/installment_payload.dart`; UI sheet di
   `lib/pages/installment_terms_sheet.dart`.
+- **Katalog Travel-first**: tab **Paket** untuk Jamaah hanya menampilkan
+  direktori Travel terverifikasi sebagai daftar utama; jamaah masuk ke katalog
+  paket satu Travel lewat **Lihat Paket Travel** (header profil Travel + daftar
+  paket Travel tersebut), lalu kembali ke daftar Travel. Kartu **Paket saya**
+  dan **Pesanan saya** tetap tampil di halaman utama.
 - **Validasi & test**: aturan Tahap 3 diuji di `test/stage3_test.dart`; seluruh
   test (`flutter test`) lulus `88/88` dan `flutter analyze` bersih.
 
