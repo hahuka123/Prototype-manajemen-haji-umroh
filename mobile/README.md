@@ -216,9 +216,9 @@ APK release tersedia di web SAFAR pada `/downloads/safar-android.apk` (tautan
 `--dart-define` proyek Supabase aktif dan menggunakan signing debug untuk
 kebutuhan prototipe; bukan untuk publikasi Google Play.
 
-- Build terakhir: 23 Desember 2026, `1.0.0+1`
-- Ukuran: 57.109.672 byte (± 54,5 MB)
-- SHA-256: `03b0ad63f800ba4bf3741ae2f56190652b7ff319bb93b86b993a97177dd60df1`
+- Build terakhir: 26 Desember 2026, `1.0.0+1`
+- Ukuran: 57.126.056 byte (± 54,5 MB)
+- SHA-256: `33f9aaf1a285afa2e3373d912ff3a2897a6a0da7ed656eaa72aa26d62f8e2c50`
 - Isi: tampilan baru (navbar atas + drawer ala sidebar web + bottom navigation beraksen role), katalog Paket publik dari RPC `get_public_packages`, registrasi akun Jamaah dari halaman login, booking paket jamaah via RPC `create_booking_request` + daftar pesanan, edit profil jamaah dengan allowlist web (NIK read-only), transfer cicilan bertermin (pilihan termin, kuota efektif, bank BSI/Mandiri/BCA), unggah/ganti & buka dokumen semua status (maks. 5 MB), CRUD paket/jadwal/jamaah untuk Travel, pengelolaan termin cicilan Travel (tambah/edit/hapus dengan batas alokasi), moderasi publikasi paket + detail Travel lengkap (logo, PPIU/PIHK, deskripsi, pemilik, dokumen legalitas via signed URL) + penangguhan Travel terverifikasi untuk Platform Admin, Tahap 1 penyelarasan UI (heading/label web, badge unread & Semua dibaca, filter notifikasi peran, waktu relatif, status badge, empty/error state), Tahap 2 (Akun Travel untuk Platform Admin + daftar jamaah read-only, pencarian/filter marketplace Travel-first, Catat Pembayaran Cash, Riwayat Transaksi Keuangan Travel, Profil & Verifikasi Travel dengan logo/legalitas/izin PPIU-PIHK), Tahap 3 (registrasi, transfer bertermin, dokumen semua status, detail Travel lengkap, termin cicilan Travel), SAFAR AI interaktif (saran pertanyaan, salin jawaban, mulai ulang, indikator mengetik), login Google + email/kata sandi, serta tombol lihat/sembunyikan kata sandi
 
 Setelah `flutter build apk --release` selesai, salin

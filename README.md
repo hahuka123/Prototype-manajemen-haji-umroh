@@ -217,9 +217,9 @@ Prototype-manajemen-haji-umroh/
 APK release SAFAR Mobile dapat diunduh langsung dari web:
 
 - **Unduhan**: [`/downloads/safar-android.apk`](/downloads/safar-android.apk) (tautan yang sama tampil di halaman `/login`).
-- **Ukuran**: 57.109.672 byte (± 54,5 MB).
+- **Ukuran**: 57.126.056 byte (± 54,5 MB).
 - **Versi**: `1.0.0+1` (lihat `mobile/pubspec.yaml`).
-- **SHA-256**: `03b0ad63f800ba4bf3741ae2f56190652b7ff319bb93b86b993a97177dd60df1`.
+- **SHA-256**: `33f9aaf1a285afa2e3373d912ff3a2897a6a0da7ed656eaa72aa26d62f8e2c50`.
 - **Konfigurasi**: dibangun dengan `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` dari proyek Supabase SAFAR aktif (hanya memuat anon/publishable key, bukan service role atau API key provider AI).
 - **Signing**: memakai debug keystore Flutter untuk kebutuhan prototipe, sehingga **belum** layak dipublikasikan di Google Play.
 
